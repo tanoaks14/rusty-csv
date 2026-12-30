@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use rusty_csv::domain::cell::ColumnType;
 use rusty_csv::domain::schema::{ColumnDef, Schema};
 use rusty_csv::domain::table::{ColumnData, Table};
+use rusty_csv::domain::zone::Bound;
 use rusty_csv::error::{AppError, AppResult};
-use rusty_csv::storage::{reader, writer};
+use rusty_csv::storage::{CHUNK_SIZE, reader, writer};
 
 fn sample_table() -> AppResult<Table> {
     let schema = Schema::new(vec![
@@ -146,5 +147,50 @@ fn rejects_truncated_file() -> AppResult<()> {
     let res = reader::read_table(&path);
     cleanup(&path);
     assert!(matches!(res, Err(AppError::Storage(_))));
+    Ok(())
+}
+
+#[test]
+fn zone_maps_split_large_column_into_chunks() -> AppResult<()> {
+    // 100_000 rows > CHUNK_SIZE, so the single Int column must split into 2
+    // chunks, each with its own min/max zone map. Fails if chunking is dropped.
+    let total: i64 = 100_000;
+    let values: Vec<i64> = (0..total).collect();
+    let schema = Schema::new(vec![ColumnDef {
+        name: "i".to_owned(),
+        kind: ColumnType::Int,
+    }])?;
+    let table = Table::new(schema, vec![ColumnData::Int(values)])?;
+    let path = temp_path("zonemaps");
+    writer::write_table(&path, &table)?;
+    let zone_maps = reader::read_zone_maps(&path)?;
+    cleanup(&path);
+
+    let chunk = i64::try_from(CHUNK_SIZE).map_err(|e| AppError::Storage(e.to_string()))?;
+    assert_eq!(zone_maps.len(), 1, "one column");
+    assert_eq!(zone_maps[0].len(), 2, "100_000 rows split into 2 chunks");
+    assert_eq!(zone_maps[0][0].min, Bound::Int(0));
+    assert_eq!(zone_maps[0][0].max, Bound::Int(chunk - 1));
+    assert_eq!(zone_maps[0][1].min, Bound::Int(chunk));
+    assert_eq!(zone_maps[0][1].max, Bound::Int(total - 1));
+    assert_eq!(zone_maps[0][0].null_count, 0);
+    Ok(())
+}
+
+#[test]
+fn zone_maps_match_column_types() -> AppResult<()> {
+    // Zone-map bounds must carry the column's own type tag, not Int by default.
+    let table = sample_table()?;
+    let path = temp_path("zonemaps-types");
+    writer::write_table(&path, &table)?;
+    let zone_maps = reader::read_zone_maps(&path)?;
+    cleanup(&path);
+
+    // id (Int), label (Text), active (Bool), score (Float), epoch_day (Date).
+    assert!(matches!(zone_maps[0][0].min, Bound::Int(1)));
+    assert!(matches!(zone_maps[1][0].min, Bound::Text(_)));
+    assert!(matches!(zone_maps[2][0].min, Bound::Bool(_)));
+    assert!(matches!(zone_maps[3][0].min, Bound::Float(_)));
+    assert!(matches!(zone_maps[4][0].min, Bound::Date(_)));
     Ok(())
 }

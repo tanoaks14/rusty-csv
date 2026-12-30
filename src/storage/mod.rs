@@ -1,14 +1,16 @@
 //! RCF file format adapters: durable write and read of [`Table`]s.
 //!
 //! Format v1 (see `docs/ARCHITECTURE.md` §5): little-endian, uncompressed,
-//! rectangular (uniform row count), typed columns.
+//! rectangular (uniform row count), typed columns, chunked with zone maps.
 //!
 //! ```text
-//! [header]  magic(4) version(u16) flags(u16) ncols(u32) nrows(u32)
-//! [schema]  per column: name_len(u16) name(utf8) kind(u8)
-//! [chunks]  per column: typed values in schema order
+//! [header]    magic(4) version(u16) flags(u16) ncols(u32) nrows(u32)
+//! [schema]    per column: name_len(u16) name(utf8) kind(u8)
+//! [zone maps] per column, per chunk: min Bound, max Bound, null_count(u64)
+//! [chunks]    per column: typed values in schema order
 //! ```
 
+pub mod codec;
 pub mod reader;
 pub mod writer;
 
@@ -17,6 +19,10 @@ pub const MAGIC: &[u8; 4] = b"RCF1";
 
 /// Current on-disk format version.
 pub const VERSION: u16 = 1;
+
+/// Values per chunk. Zone maps are computed per chunk so later scan slices can
+/// skip chunks whose min/max cannot match a predicate.
+pub const CHUNK_SIZE: usize = 65_536;
 
 /// Sanity cap on column count — guards against huge allocations from a
 /// corrupt header.

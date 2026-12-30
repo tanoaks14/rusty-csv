@@ -1,12 +1,14 @@
-//! RCF v1 writer: header, schema section, then per-column typed chunks.
+//! RCF v1 writer: header, schema, zone maps, then per-column typed chunks.
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
 use crate::domain::table::{ColumnData, Table};
+use crate::domain::zone::{chunk_ranges, compute_zone_map};
 use crate::error::{AppError, AppResult};
-use crate::storage::{MAGIC, VERSION};
+use crate::storage::codec;
+use crate::storage::{CHUNK_SIZE, MAGIC, VERSION};
 
 /// Write `table` to `path` as an RCF v1 file.
 ///
@@ -36,6 +38,7 @@ pub fn write_table(path: impl AsRef<Path>, table: &Table) -> AppResult<()> {
     let mut w = BufWriter::new(file);
     write_header(&mut w, table)?;
     write_schema(&mut w, table)?;
+    write_zone_maps(&mut w, table)?;
     write_chunks(&mut w, table)?;
     w.flush()?;
     Ok(())
@@ -61,6 +64,16 @@ fn write_schema<W: Write>(w: &mut W, table: &Table) -> AppResult<()> {
         w.write_all(&len.to_le_bytes())?;
         w.write_all(col.name.as_bytes())?;
         w.write_all(&[col.kind.kind_byte()])?;
+    }
+    Ok(())
+}
+
+fn write_zone_maps<W: Write>(w: &mut W, table: &Table) -> AppResult<()> {
+    let ranges = chunk_ranges(table.nrows(), CHUNK_SIZE);
+    for col in table.columns() {
+        for &(start, len) in &ranges {
+            codec::write_zone_map(w, &compute_zone_map(col, start, len))?;
+        }
     }
     Ok(())
 }
