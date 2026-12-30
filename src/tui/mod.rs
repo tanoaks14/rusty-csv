@@ -5,6 +5,7 @@
 //! idle-0%-CPU redraw (redraws only on input or resize).
 
 mod chrome;
+mod clipboard;
 mod cmd_complete;
 mod commands;
 mod nav;
@@ -222,6 +223,7 @@ fn map_modified_key(key: KeyEvent) -> Option<Action> {
             KeyCode::Char('z') => Some(Action::Undo),
             KeyCode::Char('y' | 'r') => Some(Action::Redo),
             KeyCode::Char('f') => Some(Action::StartSearch),
+            KeyCode::Char('p') => Some(Action::StartCommand),
             KeyCode::Char('d') => Some(Action::Page(1)),
             KeyCode::Char('u') => Some(Action::Page(-1)),
             _ => None,
@@ -256,6 +258,8 @@ fn map_normal_key(key: KeyEvent) -> Option<Action> {
         KeyCode::Char('s') => Some(Action::SortAsc),
         KeyCode::Char('S') => Some(Action::SortDesc),
         KeyCode::Char('p') => Some(Action::QuickPivot),
+        KeyCode::Char(' ') => Some(Action::QuickFilter),
+        KeyCode::Char('f') => Some(Action::QuickFillDown),
         KeyCode::Char('a') => Some(Action::AddRow),
         KeyCode::Char('A') => Some(Action::AddCol),
         KeyCode::Char('/') => Some(Action::StartSearch),

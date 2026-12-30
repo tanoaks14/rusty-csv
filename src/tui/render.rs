@@ -150,7 +150,11 @@ fn draw_grid_headers(app: &TuiApp, layout: &GridLayout, buf: &mut Buffer) {
             Some((c, false)) if c == col => " ▼",
             _ => "",
         };
-        let letter = format!("{:^width$}", format!("{}{sort_mark}", index_to_col(col)));
+        let badge = crate::tui::clipboard::col_type_badge(app, col);
+        let letter = format!(
+            "{:^width$}",
+            format!("{}{badge}{sort_mark}", index_to_col(col))
+        );
         let name = truncate_pad(&app.sheet.headers()[col], width.saturating_sub(1), false);
         buf.set_string(x, y_let, letter, style);
         buf.set_string(x, y_hdr, format!(" {name}"), style);

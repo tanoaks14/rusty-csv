@@ -93,6 +93,49 @@ impl TuiApp {
         self.status = format!("Replaced {count} cell(s)");
     }
 
+    pub(crate) fn quick_filter_toggle(&mut self) {
+        if self.meta.extras.backup_sheet.is_some() {
+            self.tool_unfilter();
+            return;
+        }
+        let (col, row) = (self.viewport.cursor_col, self.viewport.cursor_row);
+        let Some(val) = self.eval_cache.get(row).and_then(|r| r.get(col)) else {
+            return;
+        };
+        let target = crate::formula::format_value(val);
+        let col_name = self.sheet.headers()[col].clone();
+        self.meta.extras.backup_sheet = Some(self.sheet.clone());
+        match crate::ops::filter_sheet(&self.sheet, &col_name, crate::ops::FilterOp::Eq, &target) {
+            Ok(filtered) => {
+                self.sheet = filtered;
+                self.viewport.cursor_row = 0;
+                self.viewport.row_offset = 0;
+                self.recompute();
+                self.status = format!(
+                    "Filter {col_name}='{target}' ({} rows; Space clears)",
+                    self.sheet.nrows()
+                );
+            }
+            Err(err) => {
+                self.meta.extras.backup_sheet = None;
+                self.status = format!("Filter error: {err}");
+            }
+        }
+    }
+
+    pub(crate) fn quick_fill_down(&mut self) {
+        let count = self
+            .sheet
+            .nrows()
+            .saturating_sub(self.viewport.cursor_row + 1);
+        if count == 0 {
+            "Already at bottom row".clone_into(&mut self.status);
+            return;
+        }
+        let count_s = count.to_string();
+        self.tool_filldown(&[&count_s]);
+    }
+
     fn tool_unfilter(&mut self) {
         if let Some(orig) = self.meta.extras.backup_sheet.take() {
             self.sheet = orig;

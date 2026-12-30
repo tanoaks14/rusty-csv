@@ -143,6 +143,8 @@ impl TuiApp {
             Action::ResizeCol(d) => self.resize_active_col(*d),
             Action::SwitchTab(idx) => self.switch_tab(*idx),
             Action::QuickPivot => self.quick_pivot_tab(),
+            Action::QuickFilter => self.quick_filter_toggle(),
+            Action::QuickFillDown => self.quick_fill_down(),
             Action::Undo => self.do_undo(),
             Action::Redo => self.do_redo(),
             Action::Save => self.cmd_save(&[]),
