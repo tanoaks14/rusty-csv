@@ -71,6 +71,9 @@ USAGE:
   rusty-csv spark <file> <col>
   rusty-csv dedup <file> <col>
   rusty-csv export <file> <json|tsv>
+  rusty-csv diff <old> <new>
+  rusty-csv profile <file>
+  rusty-csv recipe <file> <script.recipe>
   rusty-csv ai <explain|clean|ask> ...
   rusty-csv help
 
@@ -103,10 +106,12 @@ pub fn parse_args(args: &[String]) -> AppResult<Command> {
         "tui" | "ui" => Ok(Command::Tui {
             path: PathBuf::from(req(rest, 0, "file")?),
         }),
-        "pivot" | "spark" | "dedup" | "export" | "ai" => Ok(Command::Extra {
-            cmd: cmd.to_owned(),
-            args: rest.to_vec(),
-        }),
+        "pivot" | "spark" | "dedup" | "export" | "ai" | "diff" | "profile" | "recipe" => {
+            Ok(Command::Extra {
+                cmd: cmd.to_owned(),
+                args: rest.to_vec(),
+            })
+        }
         "shell" | "open" => Ok(Command::Shell {
             path: PathBuf::from(req(rest, 0, "file")?),
         }),
