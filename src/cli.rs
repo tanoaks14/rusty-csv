@@ -44,6 +44,9 @@ pub enum Command {
     Shell {
         path: PathBuf,
     },
+    Tui {
+        path: PathBuf,
+    },
     Help,
 }
 
@@ -58,6 +61,7 @@ USAGE:
   rusty-csv filter <file> <col> <op> <value> [-o <out>]
   rusty-csv sort <file> <col> [--desc] [-o <out>]
   rusty-csv convert <input> <output>
+  rusty-csv tui <file>
   rusty-csv shell <file>
   rusty-csv help
 
@@ -86,6 +90,9 @@ pub fn parse_args(args: &[String]) -> AppResult<Command> {
         "convert" => Ok(Command::Convert {
             input: PathBuf::from(req(rest, 0, "input")?),
             output: PathBuf::from(req(rest, 1, "output")?),
+        }),
+        "tui" | "ui" => Ok(Command::Tui {
+            path: PathBuf::from(req(rest, 0, "file")?),
         }),
         "shell" | "open" => Ok(Command::Shell {
             path: PathBuf::from(req(rest, 0, "file")?),
@@ -119,8 +126,8 @@ pub fn run_command(cmd: &Command) -> AppResult<String> {
             Ok(saved_msg(&sheet, output))
         }
         Command::Filter { .. } | Command::Sort { .. } => run_transform(cmd),
-        Command::Shell { .. } => Err(AppError::InvalidInput(
-            "shell command must be run interactively".to_owned(),
+        Command::Shell { .. } | Command::Tui { .. } => Err(AppError::InvalidInput(
+            "interactive command must be run via the binary".to_owned(),
         )),
     }
 }
