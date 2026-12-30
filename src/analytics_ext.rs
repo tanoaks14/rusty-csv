@@ -63,16 +63,26 @@ pub fn render_bar_chart(
 
 /// Export `sheet` as a self-contained dark-mode HTML table report.
 pub fn export_html(sheet: &Sheet, title: &str) -> String {
+    export_html_with_chart(sheet, title, None)
+}
+
+/// Export `sheet` as a dark-mode HTML table report with an optional inline SVG chart.
+pub fn export_html_with_chart(sheet: &Sheet, title: &str, svg_chart: Option<&str>) -> String {
     let matrix = eval_sheet_all(sheet);
     let mut out = format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>{}</title>\
 <style>body{{background:#161820;color:#dce0ec;font-family:system-ui,sans-serif;padding:20px}}\
 table{{border-collapse:collapse;width:100%}}th,td{{border:1px solid #353b52;padding:6px 10px}}\
-th{{background:#242838;text-align:left}}tr:nth-child(even){{background:#1b1e28}}</style>\
-</head><body><h1>{}</h1><table><thead><tr>",
+th{{background:#242838;text-align:left}}tr:nth-child(even){{background:#1b1e28}}\
+.chart{{margin:16px 0}}</style>\
+</head><body><h1>{}</h1>",
         html_escape(title),
         html_escape(title)
     );
+    if let Some(svg) = svg_chart {
+        let _ = write!(out, "<div class=\"chart\">{svg}</div>");
+    }
+    out.push_str("<table><thead><tr>");
     for h in sheet.headers() {
         let _ = write!(out, "<th>{}</th>", html_escape(h));
     }
