@@ -1,0 +1,105 @@
+//! RCF v1 writer: header, schema section, then per-column typed chunks.
+
+use std::fs::File;
+use std::io::{BufWriter, Write};
+use std::path::Path;
+
+use crate::domain::table::{ColumnData, Table};
+use crate::error::{AppError, AppResult};
+use crate::storage::{MAGIC, VERSION};
+
+/// Write `table` to `path` as an RCF v1 file.
+///
+/// v1 is a plain create+write; WAL and atomic rename arrive in a later slice.
+///
+/// # Examples
+///
+/// ```
+/// use rusty_csv::domain::cell::ColumnType;
+/// use rusty_csv::domain::schema::{ColumnDef, Schema};
+/// use rusty_csv::domain::table::{ColumnData, Table};
+/// use rusty_csv::storage::writer;
+/// # fn main() -> Result<(), rusty_csv::AppError> {
+/// let schema = Schema::new(vec![ColumnDef { name: "n".into(), kind: ColumnType::Int }])?;
+/// let table = Table::new(schema, vec![ColumnData::Int(vec![1, 2, 3])])?;
+/// let path = std::env::temp_dir().join("rusty-csv-writer-doctest.rcf");
+/// writer::write_table(&path, &table)?;
+/// let back = rusty_csv::storage::reader::read_table(&path)?;
+/// // Best-effort cleanup; removing a missing temp file is harmless.
+/// let _ = std::fs::remove_file(&path);
+/// assert_eq!(back, table);
+/// # Ok(())
+/// # }
+/// ```
+pub fn write_table(path: impl AsRef<Path>, table: &Table) -> AppResult<()> {
+    let file = File::create(path)?;
+    let mut w = BufWriter::new(file);
+    write_header(&mut w, table)?;
+    write_schema(&mut w, table)?;
+    write_chunks(&mut w, table)?;
+    w.flush()?;
+    Ok(())
+}
+
+fn write_header<W: Write>(w: &mut W, table: &Table) -> AppResult<()> {
+    let ncols = u32::try_from(table.schema().columns().len())
+        .map_err(|_| AppError::Storage("column count exceeds u32".to_owned()))?;
+    let nrows = u32::try_from(table.nrows())
+        .map_err(|_| AppError::Storage("row count exceeds u32".to_owned()))?;
+    w.write_all(MAGIC)?;
+    w.write_all(&VERSION.to_le_bytes())?;
+    w.write_all(&0u16.to_le_bytes())?; // reserved flags
+    w.write_all(&ncols.to_le_bytes())?;
+    w.write_all(&nrows.to_le_bytes())?;
+    Ok(())
+}
+
+fn write_schema<W: Write>(w: &mut W, table: &Table) -> AppResult<()> {
+    for col in table.schema().columns() {
+        let len = u16::try_from(col.name.len())
+            .map_err(|_| AppError::Storage("column name exceeds u16".to_owned()))?;
+        w.write_all(&len.to_le_bytes())?;
+        w.write_all(col.name.as_bytes())?;
+        w.write_all(&[col.kind.kind_byte()])?;
+    }
+    Ok(())
+}
+
+fn write_chunks<W: Write>(w: &mut W, table: &Table) -> AppResult<()> {
+    for col in table.columns() {
+        match col {
+            ColumnData::Bool(values) => {
+                for &flag in values {
+                    w.write_all(&[u8::from(flag)])?;
+                }
+            }
+            ColumnData::Int(values) => {
+                for &value in values {
+                    w.write_all(&value.to_le_bytes())?;
+                }
+            }
+            ColumnData::Float(values) => {
+                for &value in values {
+                    w.write_all(&value.to_le_bytes())?;
+                }
+            }
+            ColumnData::Date(values) => {
+                for &value in values {
+                    w.write_all(&value.to_le_bytes())?;
+                }
+            }
+            ColumnData::Text(values) => write_text_column(w, values)?,
+        }
+    }
+    Ok(())
+}
+
+fn write_text_column<W: Write>(w: &mut W, values: &[String]) -> AppResult<()> {
+    for value in values {
+        let len = u32::try_from(value.len())
+            .map_err(|_| AppError::Storage("text value exceeds u32".to_owned()))?;
+        w.write_all(&len.to_le_bytes())?;
+        w.write_all(value.as_bytes())?;
+    }
+    Ok(())
+}
