@@ -3,9 +3,11 @@
 //! No I/O and no framework types are allowed here — enforced by
 //! `arch-diff.py --check-layers` in every gate run.
 
+pub mod address;
 pub mod cell;
 pub mod formula;
 pub mod predicate;
 pub mod schema;
+pub mod sheet;
 pub mod table;
 pub mod zone;

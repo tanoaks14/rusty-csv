@@ -7,6 +7,16 @@ use crate::formula::function::{numbers_of, to_text};
 /// Offset from Unix epoch (1970-01-01) to Excel serial epoch (1899-12-30).
 const EXCEL_EPOCH_OFFSET: i64 = 25_569;
 
+/// Format an Excel serial date as `YYYY-MM-DD`, or `None` if out of range.
+pub(crate) fn format_excel_date(serial: f64) -> Option<String> {
+    if !serial.is_finite() {
+        return None;
+    }
+    let excel_days = to_trunc_i64(&Value::Number(serial.floor()))?;
+    let (year, month, day) = civil_from_days(excel_days - EXCEL_EPOCH_OFFSET);
+    Some(format!("{year:04}-{month:02}-{day:02}"))
+}
+
 /// Dispatch extended built-in functions. Returns `None` for unknown names.
 pub(crate) fn call(name: &str, args: &[Value]) -> Option<Value> {
     match name {
