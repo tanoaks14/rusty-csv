@@ -11,6 +11,8 @@ pub enum BinaryOp {
     Subtract,
     Multiply,
     Divide,
+    Power,
+    Concat,
 }
 
 /// A relational comparison operator.
