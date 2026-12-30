@@ -1,13 +1,20 @@
 //! A [`Resolver`] that reads cell values from a [`Table`], bridging the formula
 //! engine to real spreadsheet data.
 //!
-//! Numeric (`Int`/`Float`) and `Bool` cells map to formula [`Value`]s, and
-//! `Text` cells map to [`Value::Text`]; `Date` cells still resolve to `None`
-//! (surfaced as `#REF!`) until the value model gains a date variant.
+//! Numeric (`Int`/`Float`) and `Bool` cells map to formula [`Value`]s, `Text`
+//! cells map to [`Value::Text`], and `Date` cells (Unix days) map to
+//! [`Value::Date`] Excel serial numbers via [`EXCEL_EPOCH_OFFSET`].
 
 use super::resolver::Resolver;
 use crate::domain::formula::{CellRef, Value};
 use crate::domain::table::{ColumnData, Table};
+
+/// Days between the Excel epoch (1899-12-30) and the Unix epoch (1970-01-01).
+///
+/// Storage dates are Unix days; formula dates are Excel serial numbers, so
+/// resolving a date cell adds this offset. (Excel's serial 1 is 1900-01-01;
+/// the extra day accounts for its 1900 leap-year bug.)
+const EXCEL_EPOCH_OFFSET: f64 = 25_569.0;
 
 /// A [`Resolver`] backed by a [`Table`]: a `CellRef{column, row}` resolves to
 /// the cell at that column/row.
@@ -44,7 +51,9 @@ fn cell_value(column: &ColumnData, row: usize) -> Option<Value> {
         ColumnData::Float(values) => Some(Value::Number(*values.get(row)?)),
         ColumnData::Bool(values) => Some(Value::Bool(*values.get(row)?)),
         ColumnData::Text(values) => Some(Value::Text(values.get(row)?.clone())),
-        ColumnData::Date(_) => None,
+        ColumnData::Date(values) => Some(Value::Date(
+            f64::from(*values.get(row)?) + EXCEL_EPOCH_OFFSET,
+        )),
     }
 }
 
@@ -202,6 +211,36 @@ mod tests {
             kind: ColumnType::Text,
         }])?;
         Table::new(schema, vec![ColumnData::Text(vec![text.to_owned()])])
+    }
+
+    #[test]
+    fn date_cell_resolves_to_excel_serial() -> AppResult<()> {
+        let schema = Schema::new(vec![ColumnDef {
+            name: "d".to_owned(),
+            kind: ColumnType::Date,
+        }])?;
+        // Unix day 0 is 1970-01-01, whose Excel serial is 25569.
+        let table = Table::new(schema, vec![ColumnData::Date(vec![0])])?;
+        let resolver = TableResolver::new(&table);
+        let reference = CellRef {
+            column: "A".to_owned(),
+            row: 1,
+        };
+        assert_eq!(resolver.resolve(&reference), Some(Value::Date(25_569.0)));
+        Ok(())
+    }
+
+    #[test]
+    fn evaluates_date_difference_over_table() -> AppResult<()> {
+        let schema = Schema::new(vec![ColumnDef {
+            name: "d".to_owned(),
+            kind: ColumnType::Date,
+        }])?;
+        // Unix days 0 and 30: the epoch offset cancels in the difference.
+        let table = Table::new(schema, vec![ColumnData::Date(vec![0, 30])])?;
+        let resolver = TableResolver::new(&table);
+        assert_eq!(evaluate_with("A2 - A1", &resolver)?, Value::Number(30.0));
+        Ok(())
     }
 
     #[test]

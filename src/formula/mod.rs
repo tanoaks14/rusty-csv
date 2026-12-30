@@ -258,4 +258,36 @@ mod tests {
         );
         Ok(())
     }
+
+    #[test]
+    fn evaluates_date_arithmetic() -> AppResult<()> {
+        let mut cells = MapResolver::new();
+        cells.insert("A1", Value::Date(25_569.0))?; // 1970-01-01
+        cells.insert("A2", Value::Date(25_599.0))?; // 1970-01-31
+        // date + days shifts the date; date - date yields the day count.
+        assert_eq!(evaluate_with("A1 + 30", &cells)?, Value::Date(25_599.0));
+        assert_eq!(evaluate_with("A2 - A1", &cells)?, Value::Number(30.0));
+        Ok(())
+    }
+
+    #[test]
+    fn compares_dates() -> AppResult<()> {
+        let mut cells = MapResolver::new();
+        cells.insert("A1", Value::Date(25_569.0))?;
+        cells.insert("A2", Value::Date(25_599.0))?;
+        assert_eq!(evaluate_with("A1 < A2", &cells)?, Value::Bool(true));
+        assert_eq!(evaluate_with("A2 >= A1", &cells)?, Value::Bool(true));
+        Ok(())
+    }
+
+    #[test]
+    fn date_times_number_is_value_error() -> AppResult<()> {
+        let mut cells = MapResolver::new();
+        cells.insert("A1", Value::Date(25_569.0))?;
+        assert_eq!(
+            evaluate_with("A1 * 2", &cells)?,
+            Value::Error(FormulaError::ValueError)
+        );
+        Ok(())
+    }
 }

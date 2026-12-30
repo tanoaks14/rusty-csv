@@ -89,15 +89,16 @@ fn unary_text(args: &[Value], f: fn(&str) -> Value) -> Value {
 
 /// Render `value` as the text a text function consumes. Numbers use Rust's
 /// default display formatting (Excel's number-to-text formatting is deferred);
-/// booleans render as `TRUE`/`FALSE`. Errors never reach here (the evaluator
-/// propagates them first), so the `None` arm is defensive.
+/// booleans render as `TRUE`/`FALSE`. Dates have no rendering yet (date
+/// formatting belongs to the UI phase), and errors never reach here (the
+/// evaluator propagates them first), so those map to `None`.
 fn to_text(value: &Value) -> Option<String> {
     match value {
         Value::Text(text) => Some(text.clone()),
         Value::Bool(true) => Some("TRUE".to_owned()),
         Value::Bool(false) => Some("FALSE".to_owned()),
         Value::Number(n) => Some(n.to_string()),
-        Value::Error(_) => None,
+        Value::Date(_) | Value::Error(_) => None,
     }
 }
 
@@ -270,5 +271,28 @@ mod tests {
     #[test]
     fn unknown_function_is_none() {
         assert_eq!(call("FOO", &nums(&[1.0])), None);
+    }
+
+    #[test]
+    fn aggregates_skip_dates() {
+        // Excel treats dates as numbers, but v1 aggregates are Number-only;
+        // date serials are skipped rather than summed.
+        assert_eq!(
+            call("SUM", &[Value::Date(25_569.0), Value::Number(2.0)]),
+            Some(Value::Number(2.0))
+        );
+        assert_eq!(
+            call("COUNT", &[Value::Date(25_569.0)]),
+            Some(Value::Number(0.0))
+        );
+    }
+
+    #[test]
+    fn date_in_text_function_is_value_error() {
+        // Date-to-text formatting is deferred, so text functions reject dates.
+        assert_eq!(
+            call("LEN", &[Value::Date(25_569.0)]),
+            Some(Value::Error(FormulaError::ValueError))
+        );
     }
 }

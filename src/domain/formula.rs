@@ -112,15 +112,19 @@ pub enum FormulaError {
 
 /// The typed result of evaluating a formula.
 ///
-/// Arithmetic yields [`Value::Number`] and text yields [`Value::Text`];
-/// runtime problems (e.g. division by zero) yield [`Value::Error`], which
-/// propagates up the expression tree.
+/// Arithmetic yields [`Value::Number`], text yields [`Value::Text`], and
+/// dates yield [`Value::Date`]; runtime problems (e.g. division by zero)
+/// yield [`Value::Error`], which propagates up the expression tree.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Number(f64),
     Bool(bool),
     /// Text (an Excel string), produced by string literals and text columns.
     Text(String),
+    /// A date as an Excel serial number: days since 1899-12-30, where the
+    /// fractional part holds the time of day. Dates coming from storage
+    /// (Unix days) are converted to this representation at the resolver.
+    Date(f64),
     Error(FormulaError),
 }
 

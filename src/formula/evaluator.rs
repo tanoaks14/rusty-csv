@@ -36,20 +36,12 @@ pub(crate) fn eval_with(expr: &Expr, resolver: &dyn Resolver) -> Value {
         Expr::Binary { op, lhs, rhs } => {
             let lhs = eval_with(lhs, resolver);
             let rhs = eval_with(rhs, resolver);
-            match (lhs, rhs) {
-                (Value::Error(e), _) | (_, Value::Error(e)) => Value::Error(e),
-                (Value::Number(a), Value::Number(b)) => apply_binary(op, a, b),
-                _ => Value::Error(FormulaError::ValueError),
-            }
+            binary(lhs, rhs, op)
         }
         Expr::Compare { op, lhs, rhs } => {
             let lhs = eval_with(lhs, resolver);
             let rhs = eval_with(rhs, resolver);
-            match (lhs, rhs) {
-                (Value::Error(e), _) | (_, Value::Error(e)) => Value::Error(e),
-                (Value::Number(a), Value::Number(b)) => Value::Bool(apply_compare(op, a, b)),
-                _ => Value::Error(FormulaError::ValueError),
-            }
+            compare(lhs, rhs, op)
         }
     }
 }
@@ -116,6 +108,47 @@ fn flatten_range(
         }
     }
     Ok(())
+}
+
+/// Apply a binary arithmetic operator to two evaluated values.
+///
+/// Numbers combine as usual. Dates participate in addition and subtraction:
+/// `Date ± Number` shifts a date by a number of days, and `Date - Date`
+/// yields the day difference as a number. Any other combination involving a
+/// date (or two dates added together) is `#VALUE!`.
+fn binary(lhs: Value, rhs: Value, op: &BinaryOp) -> Value {
+    match (lhs, rhs) {
+        (Value::Error(e), _) | (_, Value::Error(e)) => Value::Error(e),
+        (Value::Number(a), Value::Number(b)) => apply_binary(op, a, b),
+        (Value::Date(d), Value::Number(n)) => match op {
+            BinaryOp::Add => Value::Date(d + n),
+            BinaryOp::Subtract => Value::Date(d - n),
+            _ => Value::Error(FormulaError::ValueError),
+        },
+        (Value::Number(n), Value::Date(d)) => match op {
+            BinaryOp::Add => Value::Date(d + n),
+            _ => Value::Error(FormulaError::ValueError),
+        },
+        (Value::Date(d1), Value::Date(d2)) => match op {
+            BinaryOp::Subtract => Value::Number(d1 - d2),
+            _ => Value::Error(FormulaError::ValueError),
+        },
+        _ => Value::Error(FormulaError::ValueError),
+    }
+}
+
+/// Apply a relational comparison to two evaluated values.
+///
+/// Numbers compare as usual and dates compare by serial number; comparing a
+/// date with a number, or any non-numeric, non-date pair, is `#VALUE!`.
+fn compare(lhs: Value, rhs: Value, op: &ComparisonOp) -> Value {
+    match (lhs, rhs) {
+        (Value::Error(e), _) | (_, Value::Error(e)) => Value::Error(e),
+        (Value::Number(a), Value::Number(b)) | (Value::Date(a), Value::Date(b)) => {
+            Value::Bool(apply_compare(op, a, b))
+        }
+        _ => Value::Error(FormulaError::ValueError),
+    }
 }
 
 fn apply_binary(op: &BinaryOp, a: f64, b: f64) -> Value {
