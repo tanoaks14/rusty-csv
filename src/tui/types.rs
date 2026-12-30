@@ -206,6 +206,7 @@ pub enum Action {
     PasteRange,
     ResizeCol(isize),
     SwitchTab(usize),
+    QuickPivot,
     ReviewYes,
     ReviewNo,
     ReviewAll,

@@ -15,6 +15,7 @@ pub mod grid;
 pub mod mcp;
 pub mod ops;
 pub mod ops_ext;
+pub mod pivot;
 pub mod quality;
 pub mod recipe;
 pub mod shell;

@@ -99,8 +99,21 @@ pub(crate) fn run_eval(path: &Path, formula: &str) -> AppResult<String> {
 
 fn run_pivot(args: &[String]) -> AppResult<String> {
     let table = load_table(Path::new(req(args, 0, "file")?))?;
-    let pivot = pivot_table_sum(&table, req(args, 1, "group_col")?, req(args, 2, "val_col")?)?;
-    Ok(render_grid(&pivot, &GridView::default()))
+    let group_spec = req(args, 1, "group_col")?;
+    let val_col = req(args, 2, "val_col")?;
+    let group_cols: Vec<&str> = group_spec.split(',').collect();
+    if args.get(3).map(String::as_str) == Some("--agg") {
+        let metrics = crate::pivot::parse_agg_list(req(args, 4, "aggs")?)?;
+        let pivot = crate::pivot::pivot_table_multi(&table, &group_cols, val_col, &metrics)?;
+        Ok(render_grid(&pivot, &GridView::default()))
+    } else if group_cols.len() == 1 {
+        let pivot = pivot_table_sum(&table, group_cols[0], val_col)?;
+        Ok(render_grid(&pivot, &GridView::default()))
+    } else {
+        let metrics = [crate::pivot::PivotAgg::Sum, crate::pivot::PivotAgg::Count];
+        let pivot = crate::pivot::pivot_table_multi(&table, &group_cols, val_col, &metrics)?;
+        Ok(render_grid(&pivot, &GridView::default()))
+    }
 }
 
 fn run_spark(args: &[String]) -> AppResult<String> {

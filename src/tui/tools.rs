@@ -1,11 +1,10 @@
 //! Power-user TUI data commands: fill-down, find/replace, unfilter, pivot,
 //! sparklines, dedup, and text-to-columns.
 
-use crate::analytics::{column_numbers, pivot_sum, sparkline};
+use crate::analytics::{column_numbers, sparkline};
 use crate::domain::data_ops::{remove_duplicates, text_to_columns};
 use crate::domain::formula::Value;
 use crate::domain::sheet::CellEntry;
-use crate::grid::{GridView, render_grid};
 use crate::quality::{format_profile, profile_sheet};
 use crate::recipe::{RecipeStep, fill_down};
 use crate::tui::state::TuiApp;
@@ -106,16 +105,80 @@ impl TuiApp {
         }
     }
 
-    fn tool_pivot(&mut self, args: &[&str]) {
-        let (Some(&g), Some(&v)) = (args.first(), args.get(1)) else {
-            "Usage: :pivot <group_col> <val_col>".clone_into(&mut self.status);
+    pub(crate) fn quick_pivot_tab(&mut self) {
+        let g_idx = self.viewport.cursor_col;
+        let Some(g_name) = self.sheet.headers().get(g_idx).cloned() else {
             return;
         };
-        match pivot_sum(&self.sheet, g, v) {
-            Ok(pivot) => self.show_modal(
-                &format!("Pivot: {g} -> sum({v})"),
-                render_grid(&pivot, &GridView::default()),
-            ),
+        let v_idx = (0..self.sheet.ncols())
+            .find(|&c| {
+                c != g_idx
+                    && self
+                        .eval_cache
+                        .iter()
+                        .any(|r| matches!(r.get(c), Some(Value::Number(_))))
+            })
+            .unwrap_or(g_idx);
+        let v_name = self.sheet.headers()[v_idx].clone();
+        let aggs = if v_idx == g_idx {
+            vec![crate::pivot::PivotAgg::Count]
+        } else {
+            vec![
+                crate::pivot::PivotAgg::Sum,
+                crate::pivot::PivotAgg::Avg,
+                crate::pivot::PivotAgg::Min,
+                crate::pivot::PivotAgg::Max,
+                crate::pivot::PivotAgg::Count,
+            ]
+        };
+        self.open_pivot_tab(&[g_name.as_str()], &v_name, &aggs);
+    }
+
+    fn tool_pivot(&mut self, args: &[&str]) {
+        let (Some(&g_spec), Some(&v)) = (args.first(), args.get(1)) else {
+            "Usage: :pivot <group_col[,col2]> <val_col> [sum,avg,min,max,count,median]"
+                .clone_into(&mut self.status);
+            return;
+        };
+        let group_cols: Vec<&str> = g_spec.split(',').collect();
+        let metrics = if let Some(&spec) = args.get(2) {
+            match crate::pivot::parse_agg_list(spec) {
+                Ok(list) => list,
+                Err(err) => {
+                    self.status = format!("Pivot error: {err}");
+                    return;
+                }
+            }
+        } else {
+            vec![crate::pivot::PivotAgg::Sum, crate::pivot::PivotAgg::Count]
+        };
+        self.open_pivot_tab(&group_cols, v, &metrics);
+    }
+
+    fn open_pivot_tab(
+        &mut self,
+        group_cols: &[&str],
+        val_col: &str,
+        aggs: &[crate::pivot::PivotAgg],
+    ) {
+        match crate::pivot::pivot_sheet_multi(&self.sheet, group_cols, val_col, aggs) {
+            Ok(pivot) => {
+                let raw_name = format!("piv_{}", group_cols.join("_"));
+                let wb = self.ensure_workbook();
+                let mut name = raw_name.clone();
+                let mut n = 2_usize;
+                while wb.find_index(&name).is_some() {
+                    name = format!("{raw_name}_{n}");
+                    n += 1;
+                }
+                match wb.add_sheet(&name, pivot) {
+                    Ok(idx) => {
+                        self.switch_tab(idx);
+                        self.status = format!("Pivot tab '{name}' (Alt+1 for data)");
+                    }
+                    Err(err) => self.status = format!("Pivot tab error: {err}"),
+                }
+            }
             Err(err) => self.status = format!("Pivot error: {err}"),
         }
     }
