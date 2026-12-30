@@ -25,6 +25,7 @@ mod table_resolver;
 mod wave1;
 mod wave2;
 mod wave2_ext;
+mod wave2_math_fin;
 
 use crate::domain::formula::Value;
 use crate::error::AppResult;

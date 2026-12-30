@@ -25,7 +25,9 @@ pub(crate) fn call(name: &str, args: &[Value]) -> Option<Value> {
         "AND" => Some(fold_logic(args, true, |acc, b| acc && b)),
         "OR" => Some(fold_logic(args, false, |acc, b| acc || b)),
         "NOT" => Some(not_of(args)),
-        _ => builtins::call(name, args).or_else(|| crate::formula::wave2::call(name, args)),
+        _ => builtins::call(name, args)
+            .or_else(|| crate::formula::wave2::call(name, args))
+            .or_else(|| crate::formula::wave2_math_fin::call(name, args)),
     }
 }
 
