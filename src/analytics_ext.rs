@@ -1,9 +1,13 @@
 //! Extended analytics: Unicode horizontal bar charts and self-contained HTML export.
 
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 
+use crate::analytics::pivot_sum;
+use crate::domain::address::col_to_index;
 use crate::domain::formula::Value;
-use crate::domain::sheet::Sheet;
+use crate::domain::sheet::{CellEntry, Sheet};
+use crate::domain::table::{ColumnData, Table};
 use crate::error::{AppError, AppResult};
 use crate::formula::{eval_sheet_all, format_value};
 
@@ -103,11 +107,142 @@ fn html_escape(input: &str) -> String {
     out
 }
 
+/// Build a `PivotTable` summary directly over a columnar [`Table`] without
+/// materializing a `Sheet` or allocating a `String` key per row.
+pub fn pivot_table_sum(table: &Table, group_col: &str, value_col: &str) -> AppResult<Sheet> {
+    let g_idx = find_table_column(table, group_col)?;
+    let v_idx = find_table_column(table, value_col)?;
+    let g_name = &table.schema().columns()[g_idx].name;
+    let v_name = &table.schema().columns()[v_idx].name;
+    let cols = table.columns();
+    match &cols[g_idx] {
+        ColumnData::Text(keys) => {
+            let mut groups: HashMap<&str, (f64, usize)> = HashMap::new();
+            accumulate_by_key(&cols[v_idx], keys.len(), |i, val| {
+                let entry = groups.entry(keys[i].as_str()).or_insert((0.0, 0));
+                if let Some(n) = val {
+                    entry.0 += n;
+                }
+                entry.1 += 1;
+            });
+            let mut pairs: Vec<(String, (f64, usize))> =
+                groups.into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+            pairs.sort_by(|a, b| a.0.cmp(&b.0));
+            Ok(build_pivot_sheet(g_name, v_name, pairs))
+        }
+        ColumnData::Int(keys) => {
+            let mut groups: BTreeMap<i64, (f64, usize)> = BTreeMap::new();
+            accumulate_by_key(&cols[v_idx], keys.len(), |i, val| {
+                let entry = groups.entry(keys[i]).or_insert((0.0, 0));
+                if let Some(n) = val {
+                    entry.0 += n;
+                }
+                entry.1 += 1;
+            });
+            let pairs = groups
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect();
+            Ok(build_pivot_sheet(g_name, v_name, pairs))
+        }
+        _ => pivot_sum(&Sheet::from_table(table), group_col, value_col),
+    }
+}
+
+/// Extract finite numeric values from a columnar [`Table`] without
+/// materializing a `Sheet`.
+pub fn column_numbers_table(table: &Table, col_selector: &str) -> AppResult<Vec<f64>> {
+    let idx = find_table_column(table, col_selector)?;
+    let nums: Vec<f64> = match &table.columns()[idx] {
+        ColumnData::Int(vals) => vals.iter().copied().map(i64_to_f64).collect(),
+        ColumnData::Float(vals) => vals.iter().copied().filter(|n| n.is_finite()).collect(),
+        _ => Vec::new(),
+    };
+    if nums.is_empty() {
+        return Err(AppError::InvalidInput(format!(
+            "column '{col_selector}' has no numeric values"
+        )));
+    }
+    Ok(nums)
+}
+
+fn accumulate_by_key(val_col: &ColumnData, nrows: usize, mut add: impl FnMut(usize, Option<f64>)) {
+    match val_col {
+        ColumnData::Int(vals) => {
+            for (i, &v) in vals.iter().enumerate().take(nrows) {
+                add(i, Some(i64_to_f64(v)));
+            }
+        }
+        ColumnData::Float(vals) => {
+            for (i, &v) in vals.iter().enumerate().take(nrows) {
+                add(i, v.is_finite().then_some(v));
+            }
+        }
+        _ => {
+            for i in 0..nrows {
+                add(i, None);
+            }
+        }
+    }
+}
+
+fn build_pivot_sheet(g_name: &str, v_name: &str, groups: Vec<(String, (f64, usize))>) -> Sheet {
+    let headers = vec![
+        g_name.to_owned(),
+        format!("sum_{v_name}"),
+        "count".to_owned(),
+    ];
+    let rows = groups
+        .into_iter()
+        .map(|(k, (sum, count))| {
+            vec![
+                CellEntry::Value(Value::Text(k)),
+                CellEntry::Value(Value::Number(sum)),
+                CellEntry::Value(Value::Number(f64::from(
+                    u32::try_from(count).unwrap_or(u32::MAX),
+                ))),
+            ]
+        })
+        .collect();
+    Sheet::new(headers, rows)
+}
+
+fn find_table_column(table: &Table, selector: &str) -> AppResult<usize> {
+    let cols = table.schema().columns();
+    if let Some(pos) = cols
+        .iter()
+        .position(|c| c.name.eq_ignore_ascii_case(selector))
+    {
+        return Ok(pos);
+    }
+    if let Some(idx) = col_to_index(selector)
+        && idx < cols.len()
+    {
+        return Ok(idx);
+    }
+    Err(AppError::InvalidInput(format!(
+        "unknown column '{selector}'"
+    )))
+}
+
+fn i64_to_f64(v: i64) -> f64 {
+    // ALLOW: spreadsheet Value::Number is f64 (matches TableResolver).
+    #[allow(clippy::cast_precision_loss)]
+    {
+        v as f64
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{export_html, render_bar_chart};
+    use super::{column_numbers_table, export_html, pivot_table_sum, render_bar_chart};
+    use crate::analytics::pivot_sum;
+    use crate::domain::cell::ColumnType;
+    use crate::domain::schema::{ColumnDef, Schema};
     use crate::domain::sheet::Sheet;
+    use crate::domain::table::{ColumnData, Table};
     use crate::error::AppResult;
+    use crate::formula::eval_sheet_all;
 
     #[test]
     fn renders_chart_and_escaped_html() -> AppResult<()> {
@@ -121,6 +256,34 @@ mod tests {
         let html = export_html(&s, "Demo");
         assert!(html.contains("&lt;Alpha&gt;"));
         assert!(html.contains("text-align:right"));
+        Ok(())
+    }
+
+    #[test]
+    fn table_pivot_and_numbers_match_sheet_path() -> AppResult<()> {
+        let schema = Schema::new(vec![
+            ColumnDef {
+                name: "region".to_owned(),
+                kind: ColumnType::Text,
+            },
+            ColumnDef {
+                name: "qty".to_owned(),
+                kind: ColumnType::Int,
+            },
+        ])?;
+        let table = Table::new(
+            schema,
+            vec![
+                ColumnData::Text(vec!["North".into(), "South".into(), "North".into()]),
+                ColumnData::Int(vec![10, 5, 20]),
+            ],
+        )?;
+        let from_table = pivot_table_sum(&table, "region", "qty")?;
+        let from_sheet = pivot_sum(&Sheet::from_table(&table), "region", "qty")?;
+        assert_eq!(from_table.headers(), from_sheet.headers());
+        assert_eq!(eval_sheet_all(&from_table), eval_sheet_all(&from_sheet));
+        assert_eq!(column_numbers_table(&table, "B")?, vec![10.0, 5.0, 20.0]);
+        assert!(column_numbers_table(&table, "region").is_err());
         Ok(())
     }
 }

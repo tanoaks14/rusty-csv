@@ -10,31 +10,89 @@ use crate::error::{AppError, AppResult};
 use crate::formula::{eval_sheet_all, format_value};
 
 const SPARK_BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+/// Default maximum sparkline width (buckets larger series to stay compact).
+pub const DEFAULT_SPARK_WIDTH: usize = 64;
 
-/// Render a numeric slice as a compact Unicode sparkline (e.g. `▁▂▄▆█`).
+/// Render a numeric slice as a compact Unicode sparkline (e.g. `▁▂▄▆█`),
+/// downsampled to at most [`DEFAULT_SPARK_WIDTH`] characters.
 pub fn sparkline(values: &[f64]) -> String {
-    let finite: Vec<f64> = values.iter().copied().filter(|n| n.is_finite()).collect();
-    let (Some(min), Some(max)) = (
-        finite.iter().copied().reduce(f64::min),
-        finite.iter().copied().reduce(f64::max),
-    ) else {
+    sparkline_width(values, DEFAULT_SPARK_WIDTH)
+}
+
+/// Render a numeric slice as a Unicode sparkline capped at `max_width` chars.
+/// Zero per-element heap allocations; slices longer than `max_width` are
+/// averaged across contiguous buckets.
+pub fn sparkline_width(values: &[f64], max_width: usize) -> String {
+    if max_width == 0 || values.is_empty() {
+        return String::new();
+    }
+    let Some((min, max)) = finite_bounds(values) else {
         return String::new();
     };
     let span = max - min;
-    values
+    let out_len = values.len().min(max_width);
+    let mut out = String::with_capacity(out_len * 3);
+    if values.len() <= max_width {
+        for &v in values {
+            out.push(bar_char(v, min, span));
+        }
+    } else {
+        let len = values.len();
+        for b in 0..max_width {
+            let start =
+                usize::try_from((b as u128) * (len as u128) / (max_width as u128)).unwrap_or(0);
+            let end = usize::try_from(((b + 1) as u128) * (len as u128) / (max_width as u128))
+                .unwrap_or(len);
+            let avg = bucket_mean(&values[start..end]);
+            out.push(bar_char(avg, min, span));
+        }
+    }
+    out
+}
+
+fn finite_bounds(values: &[f64]) -> Option<(f64, f64)> {
+    let mut min = f64::INFINITY;
+    let mut max = f64::NEG_INFINITY;
+    let mut seen = false;
+    for &v in values {
+        if v.is_finite() {
+            min = min.min(v);
+            max = max.max(v);
+            seen = true;
+        }
+    }
+    seen.then_some((min, max))
+}
+
+fn bucket_mean(slice: &[f64]) -> f64 {
+    let mut sum = 0.0;
+    let mut count = 0_u32;
+    for &v in slice {
+        if v.is_finite() {
+            sum += v;
+            count = count.saturating_add(1);
+        }
+    }
+    if count == 0 {
+        f64::NAN
+    } else {
+        sum / f64::from(count)
+    }
+}
+
+fn bar_char(v: f64, min: f64, span: f64) -> char {
+    if !v.is_finite() {
+        return ' ';
+    }
+    if span == 0.0 {
+        return SPARK_BARS[3];
+    }
+    let scaled = ((v - min) / span).clamp(0.0, 1.0) * 7.0;
+    let idx = [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5]
         .iter()
-        .map(|&v| {
-            if !v.is_finite() {
-                return ' ';
-            }
-            if span == 0.0 {
-                return SPARK_BARS[3];
-            }
-            let ratio = ((v - min) / span).clamp(0.0, 1.0);
-            let idx = format!("{:.0}", ratio * 7.0).parse::<usize>().unwrap_or(0);
-            SPARK_BARS[idx.min(7)]
-        })
-        .collect()
+        .filter(|&&t| scaled >= t)
+        .count();
+    SPARK_BARS[idx.min(7)]
 }
 
 /// Build a PivotTable-style summary sheet grouping by `group_col` and summing
@@ -161,7 +219,10 @@ fn json_escape(input: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{column_numbers, pivot_sum, sheet_to_json, sheet_to_tsv, sparkline};
+    use super::{
+        DEFAULT_SPARK_WIDTH, column_numbers, pivot_sum, sheet_to_json, sheet_to_tsv, sparkline,
+        sparkline_width,
+    };
     use crate::domain::sheet::Sheet;
     use crate::error::AppResult;
 
@@ -185,5 +246,17 @@ mod tests {
         assert!(sheet_to_tsv(&sheet).contains("North\t10"));
         assert!(sheet_to_json(&sheet).contains("\"qty\": 10"));
         Ok(())
+    }
+
+    #[test]
+    fn sparkline_downsamples_and_handles_edge_cases() {
+        let big: Vec<f64> = (0..100_000_i32).map(f64::from).collect();
+        let rendered = sparkline(&big);
+        assert_eq!(rendered.chars().count(), DEFAULT_SPARK_WIDTH);
+        assert!(rendered.starts_with('▁') && rendered.ends_with('█'));
+        assert_eq!(sparkline_width(&big, 0), "");
+        assert_eq!(sparkline_width(&[], 10), "");
+        assert_eq!(sparkline_width(&[5.0, 5.0, 5.0], 10), "▄▄▄");
+        assert_eq!(sparkline_width(&[f64::NAN, 0.0, 10.0], 10), " ▁█");
     }
 }

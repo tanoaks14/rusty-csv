@@ -61,10 +61,10 @@ pub struct ColumnSummary {
     pub max: Option<f64>,
 }
 
-/// Load a CSV or RCF file into an editable [`Sheet`].
-pub fn load_sheet(path: &Path) -> AppResult<Sheet> {
-    let table = if is_rcf(path) {
-        reader::read_table(path)?
+/// Load a CSV or RCF file into a typed columnar [`Table`].
+pub fn load_table(path: &Path) -> AppResult<Table> {
+    if is_rcf(path) {
+        reader::read_table(path)
     } else {
         let len = fs::metadata(path)?.len();
         if len > MAX_CSV_BYTES {
@@ -73,9 +73,13 @@ pub fn load_sheet(path: &Path) -> AppResult<Sheet> {
             )));
         }
         let text = fs::read_to_string(path)?;
-        csv::read_csv(&text)?
-    };
-    Ok(Sheet::from_table(&table))
+        csv::read_csv(&text)
+    }
+}
+
+/// Load a CSV or RCF file into an editable [`Sheet`].
+pub fn load_sheet(path: &Path) -> AppResult<Sheet> {
+    Ok(Sheet::from_table(&load_table(path)?))
 }
 
 /// Evaluate all formulas in `sheet` and write it as CSV, RCF, or XLSX (by extension).

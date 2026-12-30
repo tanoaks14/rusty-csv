@@ -4,13 +4,15 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use crate::ai::{explain_formula, nl_to_formula, suggest_cleaning};
-use crate::analytics::{column_numbers, pivot_sum, sheet_to_json, sheet_to_tsv, sparkline};
-use crate::analytics_ext::{export_html, render_bar_chart};
+use crate::analytics::{sheet_to_json, sheet_to_tsv, sparkline};
+use crate::analytics_ext::{column_numbers_table, export_html, pivot_table_sum, render_bar_chart};
 use crate::diff::{diff_sheets, format_diff};
 use crate::domain::data_ops::remove_duplicates;
+use crate::domain::sheet::Sheet;
 use crate::error::{AppError, AppResult};
+use crate::formula::{eval_sheet_formula, format_value, try_eval_table_fast};
 use crate::grid::{GridView, render_grid};
-use crate::ops::load_sheet;
+use crate::ops::{load_sheet, load_table};
 use crate::quality::{format_profile, profile_sheet};
 use crate::recipe::{parse_recipe, replay_recipe};
 use crate::solver::goal_seek;
@@ -88,16 +90,28 @@ fn run_goalseek(args: &[String]) -> AppResult<String> {
     ))
 }
 
+/// Evaluate a formula against `path`, using the columnar `compute::agg`
+/// pushdown fast path whenever applicable.
+pub(crate) fn run_eval(path: &Path, formula: &str) -> AppResult<String> {
+    let table = load_table(path)?;
+    let val = if let Some(fast) = try_eval_table_fast(&table, formula)? {
+        fast
+    } else {
+        eval_sheet_formula(&Sheet::from_table(&table), formula)?
+    };
+    Ok(format!("{}\n", format_value(&val)))
+}
+
 fn run_pivot(args: &[String]) -> AppResult<String> {
-    let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
-    let pivot = pivot_sum(&sheet, req(args, 1, "group_col")?, req(args, 2, "val_col")?)?;
+    let table = load_table(Path::new(req(args, 0, "file")?))?;
+    let pivot = pivot_table_sum(&table, req(args, 1, "group_col")?, req(args, 2, "val_col")?)?;
     Ok(render_grid(&pivot, &GridView::default()))
 }
 
 fn run_spark(args: &[String]) -> AppResult<String> {
-    let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+    let table = load_table(Path::new(req(args, 0, "file")?))?;
     let col = req(args, 1, "col")?;
-    let nums = column_numbers(&sheet, col)?;
+    let nums = column_numbers_table(&table, col)?;
     Ok(format!("{col}: {}\n", sparkline(&nums)))
 }
 
