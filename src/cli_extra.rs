@@ -13,6 +13,7 @@ use crate::grid::{GridView, render_grid};
 use crate::ops::load_sheet;
 use crate::quality::{format_profile, profile_sheet};
 use crate::recipe::{parse_recipe, replay_recipe};
+use crate::solver::goal_seek;
 
 /// Execute extended subcommands (`pivot`, `spark`, `dedup`, `export`, `ai`,
 /// `diff`, `profile`, `recipe`).
@@ -31,6 +32,7 @@ pub(crate) fn run_extra(cmd: &str, args: &[String]) -> AppResult<String> {
                 24,
             )
         }
+        "goalseek" => run_goalseek(args),
         "ai" => run_ai(args),
         "diff" => {
             let old = load_sheet(Path::new(req(args, 0, "old_file")?))?;
@@ -59,6 +61,31 @@ pub(crate) fn run_extra(cmd: &str, args: &[String]) -> AppResult<String> {
         }
         other => Err(AppError::InvalidInput(format!("unknown command '{other}'"))),
     }
+}
+
+fn run_goalseek(args: &[String]) -> AppResult<String> {
+    let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+    let target = req(args, 3, "target")?
+        .parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite())
+        .ok_or_else(|| AppError::InvalidInput("target must be finite number".to_owned()))?;
+    let guess = args
+        .get(4)
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|n| n.is_finite())
+        .unwrap_or(1.0);
+    let res = goal_seek(
+        &sheet,
+        req(args, 1, "input_cell")?,
+        req(args, 2, "formula_cell")?,
+        target,
+        guess,
+    )?;
+    Ok(format!(
+        "value={:.6} output={:.6} iterations={} converged={}\n",
+        res.value, res.output, res.iterations, res.converged
+    ))
 }
 
 fn run_pivot(args: &[String]) -> AppResult<String> {

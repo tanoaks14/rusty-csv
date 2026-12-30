@@ -15,6 +15,7 @@ pub mod ops_ext;
 pub mod quality;
 pub mod recipe;
 pub mod shell;
+pub mod solver;
 pub mod storage;
 pub mod tui;
 
