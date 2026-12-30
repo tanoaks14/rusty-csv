@@ -10,6 +10,7 @@ pub mod domain;
 pub mod error;
 pub mod formula;
 pub mod grid;
+pub mod mcp;
 pub mod ops;
 pub mod ops_ext;
 pub mod quality;

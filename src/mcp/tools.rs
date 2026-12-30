@@ -1,0 +1,189 @@
+//! MCP tool registry and execution handlers (13 agent-ready spreadsheet tools).
+
+use std::fmt::Write as _;
+use std::path::Path;
+
+use crate::ai::{detect_anomalies, diagnose_cell, suggest_cleaning};
+use crate::analytics::{pivot_sum, sheet_to_json, sheet_to_tsv};
+use crate::analytics_ext::export_html;
+use crate::domain::sheet::parse_coords;
+use crate::error::{AppError, AppResult};
+use crate::formula::{eval_sheet_all, eval_sheet_formula, format_value};
+use crate::grid::{GridView, render_grid};
+use crate::mcp::McpState;
+use crate::mcp::json::{extract_raw, extract_str};
+use crate::ops::{FilterOp, filter_sheet, format_summary, save_sheet, sort_sheet, summarize_sheet};
+use crate::quality::{format_profile, profile_sheet};
+use crate::recipe::fill_down;
+use crate::solver::goal_seek;
+
+/// Static JSON list of all 13 MCP tool descriptors returned by `tools/list`.
+pub(crate) fn tools_list_json() -> &'static str {
+    r#"{"tools":[
+{"name":"sheet_info","description":"Return sheet dimensions, headers, types, and numeric summary stats.","inputSchema":{"type":"object","properties":{}}},
+{"name":"read_range","description":"Read a viewport window of evaluated rows as an aligned grid.","inputSchema":{"type":"object","properties":{"offset":{"type":"integer"},"limit":{"type":"integer"}}}},
+{"name":"set_cell","description":"Set a cell value or =formula and recalculate.","inputSchema":{"type":"object","properties":{"cell":{"type":"string"},"value":{"type":"string"}},"required":["cell","value"]}},
+{"name":"eval_formula","description":"Evaluate any Excel formula (94 functions) against the sheet without mutating it.","inputSchema":{"type":"object","properties":{"formula":{"type":"string"}},"required":["formula"]}},
+{"name":"fill_down","description":"Fill a cell formula/value down count rows with relative A1 ref shifting ($A$1 locked).","inputSchema":{"type":"object","properties":{"start_cell":{"type":"string"},"count":{"type":"integer"}},"required":["start_cell","count"]}},
+{"name":"sort_sheet","description":"Sort sheet rows by column name or A1 letter.","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"direction":{"type":"string"}},"required":["column"]}},
+{"name":"filter_rows","description":"Return a non-destructive preview of rows matching column <op> value.","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"op":{"type":"string"},"value":{"type":"string"}},"required":["column","op","value"]}},
+{"name":"pivot_table","description":"Group rows by group_col and sum/count val_col.","inputSchema":{"type":"object","properties":{"group_col":{"type":"string"},"val_col":{"type":"string"}},"required":["group_col","val_col"]}},
+{"name":"data_quality","description":"Report empty cells, duplicates, type drift, and IQR outliers.","inputSchema":{"type":"object","properties":{}}},
+{"name":"ai_clean_suggestions","description":"Propose non-destructive cleaning and anomaly diffs (never auto-applied).","inputSchema":{"type":"object","properties":{}}},
+{"name":"diagnose_cell","description":"Explain a cell formula, list precedents, and diagnose errors.","inputSchema":{"type":"object","properties":{"cell":{"type":"string"}},"required":["cell"]}},
+{"name":"goal_seek","description":"Back-solve input_cell so formula_cell equals target.","inputSchema":{"type":"object","properties":{"input_cell":{"type":"string"},"formula_cell":{"type":"string"},"target":{"type":"number"}},"required":["input_cell","formula_cell","target"]}},
+{"name":"export_sheet","description":"Save evaluated sheet as .csv, .rcf, .xlsx, .json, .tsv, or .html.","inputSchema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}
+]}"#
+}
+
+/// Execute the named MCP tool using JSON `args` and return plain-text output.
+pub(crate) fn call_tool(state: &mut McpState, name: &str, args: &str) -> AppResult<String> {
+    match name {
+        "sheet_info" => Ok(format_summary(
+            &summarize_sheet(&state.sheet),
+            state.sheet.nrows(),
+        )),
+        "read_range" => Ok(tool_read_range(state, args)),
+        "set_cell" => tool_set_cell(state, args),
+        "eval_formula" => {
+            let f = req_str(args, "formula")?;
+            Ok(format_value(&eval_sheet_formula(&state.sheet, &f)?))
+        }
+        "fill_down" => tool_fill_down(state, args),
+        "sort_sheet" => tool_sort(state, args),
+        "filter_rows" => tool_filter(state, args),
+        "pivot_table" => {
+            let p = pivot_sum(
+                &state.sheet,
+                &req_str(args, "group_col")?,
+                &req_str(args, "val_col")?,
+            )?;
+            Ok(render_grid(&p, &GridView::default()))
+        }
+        "data_quality" => Ok(format_profile(
+            &profile_sheet(&state.sheet),
+            state.sheet.nrows(),
+        )),
+        "ai_clean_suggestions" => Ok(tool_clean(state)),
+        "diagnose_cell" => {
+            let (col, row) = parse_coords(&req_str(args, "cell")?)?;
+            Ok(diagnose_cell(&state.sheet, col, row))
+        }
+        "goal_seek" => tool_goal_seek(state, args),
+        "export_sheet" => tool_export(state, &req_str(args, "path")?),
+        other => Err(AppError::InvalidInput(format!(
+            "unknown MCP tool '{other}'"
+        ))),
+    }
+}
+
+fn tool_read_range(state: &McpState, args: &str) -> String {
+    let offset = extract_raw(args, "offset")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(0);
+    let limit = extract_raw(args, "limit")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(25);
+    let view = GridView {
+        row_offset: offset,
+        row_limit: limit.min(200),
+        col_offset: 0,
+        col_limit: 20,
+    };
+    render_grid(&state.sheet, &view)
+}
+
+fn tool_set_cell(state: &mut McpState, args: &str) -> AppResult<String> {
+    let cell = req_str(args, "cell")?;
+    let val = req_str(args, "value")?;
+    let (col, row) = state.sheet.set_input(&cell, &val)?;
+    let grid = eval_sheet_all(&state.sheet);
+    let rendered = grid
+        .get(row)
+        .and_then(|r| r.get(col))
+        .map_or_else(String::new, format_value);
+    Ok(format!("Updated {cell} = {rendered}"))
+}
+
+fn tool_fill_down(state: &mut McpState, args: &str) -> AppResult<String> {
+    let start = req_str(args, "start_cell")?;
+    let count = extract_raw(args, "count")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(1);
+    let filled = fill_down(&mut state.sheet, &start, count)?;
+    Ok(format!("Filled {filled} row(s) down from {start}"))
+}
+
+fn tool_sort(state: &mut McpState, args: &str) -> AppResult<String> {
+    let col = req_str(args, "column")?;
+    let asc = extract_str(args, "direction").is_none_or(|d| !d.eq_ignore_ascii_case("desc"));
+    sort_sheet(&mut state.sheet, &col, asc)?;
+    Ok(format!("Sorted by '{col}'"))
+}
+
+fn tool_filter(state: &McpState, args: &str) -> AppResult<String> {
+    let op = FilterOp::parse(&req_str(args, "op")?)?;
+    let filtered = filter_sheet(
+        &state.sheet,
+        &req_str(args, "column")?,
+        op,
+        &req_str(args, "value")?,
+    )?;
+    Ok(render_grid(&filtered, &GridView::default()))
+}
+
+fn tool_clean(state: &McpState) -> String {
+    let mut diffs = suggest_cleaning(&state.sheet);
+    diffs.extend(detect_anomalies(&state.sheet));
+    if diffs.is_empty() {
+        return "No cleaning or outlier issues found.".to_owned();
+    }
+    let mut out = String::new();
+    for d in diffs {
+        let _ = writeln!(
+            out,
+            "{}: '{}' -> '{}' ({})",
+            d.cell_ref, d.before, d.after, d.reason
+        );
+    }
+    out
+}
+
+fn tool_goal_seek(state: &McpState, args: &str) -> AppResult<String> {
+    let target = extract_raw(args, "target")
+        .and_then(|v| v.parse::<f64>().ok())
+        .filter(|n| n.is_finite())
+        .ok_or_else(|| AppError::InvalidInput("target must be a finite number".to_owned()))?;
+    let res = goal_seek(
+        &state.sheet,
+        &req_str(args, "input_cell")?,
+        &req_str(args, "formula_cell")?,
+        target,
+        1.0,
+    )?;
+    Ok(format!(
+        "value={:.6} output={:.6} iterations={} converged={}",
+        res.value, res.output, res.iterations, res.converged
+    ))
+}
+
+fn tool_export(state: &McpState, path_str: &str) -> AppResult<String> {
+    let path = Path::new(path_str);
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("json") => std::fs::write(path, sheet_to_json(&state.sheet))?,
+        Some("tsv") => std::fs::write(path, sheet_to_tsv(&state.sheet))?,
+        Some("html") => std::fs::write(path, export_html(&state.sheet, "rusty-csv report"))?,
+        _ => save_sheet(&state.sheet, path)?,
+    }
+    Ok(format!("Exported to {path_str}"))
+}
+
+fn req_str(args: &str, key: &str) -> AppResult<String> {
+    extract_str(args, key)
+        .ok_or_else(|| AppError::InvalidInput(format!("missing required parameter '{key}'")))
+}
