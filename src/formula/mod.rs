@@ -17,8 +17,11 @@ mod parser;
 pub mod pushdown;
 pub mod resolver;
 mod sheet_eval;
+pub mod shift;
 mod table_resolver;
 mod wave1;
+mod wave2;
+mod wave2_ext;
 
 use crate::domain::formula::Value;
 use crate::error::AppResult;
@@ -28,6 +31,7 @@ pub use resolver::{MapResolver, NoResolver, Resolver};
 pub use sheet_eval::{
     SheetResolver, eval_sheet_all, eval_sheet_formula, format_value, system_now_serial,
 };
+pub use shift::shift_formula;
 pub use table_resolver::TableResolver;
 
 /// Parse and evaluate the formula in `src`.

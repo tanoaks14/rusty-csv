@@ -52,7 +52,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_cmp(&mut self) -> AppResult<Expr> {
-        let mut lhs = self.parse_add()?;
+        let mut lhs = self.parse_concat()?;
         loop {
             let op = match self.peek() {
                 Some(Token::Eq) => ComparisonOp::Eq,
@@ -64,9 +64,23 @@ impl<'a> Parser<'a> {
                 _ => break,
             };
             self.pos += 1;
-            let rhs = self.parse_add()?;
+            let rhs = self.parse_concat()?;
             lhs = Expr::Compare {
                 op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_concat(&mut self) -> AppResult<Expr> {
+        let mut lhs = self.parse_add()?;
+        while matches!(self.peek(), Some(Token::Ampersand)) {
+            self.pos += 1;
+            let rhs = self.parse_add()?;
+            lhs = Expr::Binary {
+                op: BinaryOp::Concat,
                 lhs: Box::new(lhs),
                 rhs: Box::new(rhs),
             };
@@ -94,7 +108,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_term(&mut self) -> AppResult<Expr> {
-        let mut lhs = self.parse_factor()?;
+        let mut lhs = self.parse_power()?;
         loop {
             let op = match self.peek() {
                 Some(Token::Star) => BinaryOp::Multiply,
@@ -102,12 +116,26 @@ impl<'a> Parser<'a> {
                 _ => break,
             };
             self.pos += 1;
-            let rhs = self.parse_factor()?;
+            let rhs = self.parse_power()?;
             lhs = Expr::Binary {
                 op,
                 lhs: Box::new(lhs),
                 rhs: Box::new(rhs),
             };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_power(&mut self) -> AppResult<Expr> {
+        let lhs = self.parse_factor()?;
+        if matches!(self.peek(), Some(Token::Caret)) {
+            self.pos += 1;
+            let rhs = self.parse_power()?; // right-associative
+            return Ok(Expr::Binary {
+                op: BinaryOp::Power,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            });
         }
         Ok(lhs)
     }
@@ -118,7 +146,16 @@ impl<'a> Parser<'a> {
             let operand = self.parse_factor()?;
             return Ok(Expr::Negate(Box::new(operand)));
         }
-        self.parse_primary()
+        let mut expr = self.parse_primary()?;
+        while matches!(self.peek(), Some(Token::Percent)) {
+            self.pos += 1;
+            expr = Expr::Binary {
+                op: BinaryOp::Divide,
+                lhs: Box::new(expr),
+                rhs: Box::new(Expr::Number(100.0)),
+            };
+        }
+        Ok(expr)
     }
 
     fn parse_primary(&mut self) -> AppResult<Expr> {
@@ -152,7 +189,8 @@ impl<'a> Parser<'a> {
 
     /// Parse a cell reference, extending it to `start:end` when a `:` follows.
     fn parse_cell_or_range(&mut self, text: &str) -> AppResult<Expr> {
-        let start = CellRef::parse(text).ok_or_else(|| {
+        let clean_start = text.replace('$', "");
+        let start = CellRef::parse(&clean_start).ok_or_else(|| {
             AppError::InvalidInput(format!("invalid cell reference '{text}' in formula"))
         })?;
         if !matches!(self.peek(), Some(Token::Colon)) {
@@ -164,7 +202,8 @@ impl<'a> Parser<'a> {
                 "expected a cell reference after ':' in formula".to_owned(),
             ));
         };
-        let end = CellRef::parse(end_text).ok_or_else(|| {
+        let clean_end = end_text.replace('$', "");
+        let end = CellRef::parse(&clean_end).ok_or_else(|| {
             AppError::InvalidInput(format!("invalid cell reference '{end_text}' in formula"))
         })?;
         Ok(Expr::Range { start, end })

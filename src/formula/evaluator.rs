@@ -12,6 +12,7 @@ use crate::formula::function;
 use crate::formula::lookup;
 use crate::formula::resolver::{NoResolver, Resolver};
 use crate::formula::wave1;
+use crate::formula::wave2_ext;
 
 /// Evaluate `expr` with no cell-resolution context (every cell is `#REF!`).
 pub(crate) fn eval(expr: &Expr) -> Value {
@@ -70,6 +71,9 @@ fn eval_call(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Value {
         return value;
     }
     if let Some(value) = dynamic::try_eval(name, args, resolver) {
+        return value;
+    }
+    if let Some(value) = wave2_ext::try_eval(name, args, resolver) {
         return value;
     }
     let mut values = Vec::new();
@@ -176,6 +180,9 @@ fn flatten_range(
 /// yields the day difference as a number. Any other combination involving a
 /// date (or two dates added together) is `#VALUE!`.
 fn binary(lhs: Value, rhs: Value, op: &BinaryOp) -> Value {
+    if matches!(op, BinaryOp::Concat) {
+        return concat_pair(&lhs, &rhs);
+    }
     match (lhs, rhs) {
         (Value::Error(e), _) | (_, Value::Error(e)) => Value::Error(e),
         (Value::Number(a), Value::Number(b)) => apply_binary(op, a, b),
@@ -210,6 +217,19 @@ fn compare(lhs: Value, rhs: Value, op: &ComparisonOp) -> Value {
     }
 }
 
+fn concat_pair(lhs: &Value, rhs: &Value) -> Value {
+    if let Value::Error(e) = lhs {
+        return Value::Error(e.clone());
+    }
+    if let Value::Error(e) = rhs {
+        return Value::Error(e.clone());
+    }
+    let (Some(a), Some(b)) = (function::to_text(lhs), function::to_text(rhs)) else {
+        return Value::Error(FormulaError::ValueError);
+    };
+    Value::Text(format!("{a}{b}"))
+}
+
 fn apply_binary(op: &BinaryOp, a: f64, b: f64) -> Value {
     match op {
         BinaryOp::Add => Value::Number(a + b),
@@ -222,6 +242,15 @@ fn apply_binary(op: &BinaryOp, a: f64, b: f64) -> Value {
                 Value::Number(a / b)
             }
         }
+        BinaryOp::Power => {
+            let res = a.powf(b);
+            if res.is_finite() {
+                Value::Number(res)
+            } else {
+                Value::Error(FormulaError::ValueError)
+            }
+        }
+        BinaryOp::Concat => Value::Error(FormulaError::ValueError),
     }
 }
 

@@ -8,11 +8,14 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave | Implemented | Target | Coverage |
 |------|-------------|--------|----------|
 | **Wave 1 (core)** | 36 | 36 | **100%** |
-| **Beyond Wave 1 (extras)** | 11 | — | — |
-| **Total implemented** | **47** | ~480 Excel total | **~9.8%** |
+| **Wave 2 + extras** | 38 | — | — |
+| **Total implemented** | **74** | ~480 Excel total | **~15.4%** |
 
-> All Wave-1 functions are implemented, including dynamic-array `FILTER`,
-> `SORT`, and `UNIQUE` (`Value::Array`, composable with aggregates).
+> Wave 1 is complete (100%), plus 27 Wave-2 functions (`STDEV`, `VAR`,
+> `PERCENTILE`, `RANK`, `LARGE`, `SMALL`, `FIND`, `SEARCH`, `PROPER`,
+> `TEXTBEFORE`, `TEXTAFTER`, `VALUE`, `CLEAN`, `REPT`, `EOMONTH`, `EDATE`,
+> `WEEKDAY`, `DAYS`, `IFS`, `IFNA`, `SWITCH`, `XOR`, `ISBLANK`, `ISNUMBER`,
+> `ISTEXT`, `ISERROR`, `ISNA`) and operators `^`, `&`, `%`, `$A$1`, `""`.
 
 ## Wave 1 Status
 
@@ -62,6 +65,10 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Text | `UPPER`, `LOWER` | `formula::function` |
 | Date | `YEAR`, `MONTH`, `DAY` | `formula::builtins` |
 | Conditional | `AVERAGEIF` | `formula::cond_agg` |
+| Wave 2 Stats | `VAR`, `STDEV`, `PERCENTILE`, `RANK`, `LARGE`, `SMALL` | `formula::wave2` |
+| Wave 2 Text | `FIND`, `SEARCH`, `PROPER`, `TEXTBEFORE`, `TEXTAFTER`, `VALUE`, `CLEAN`, `REPT` | `formula::wave2` |
+| Wave 2 Date | `EOMONTH`, `EDATE`, `WEEKDAY`, `DAYS` | `formula::wave2` |
+| Wave 2 Logical/Info | `IFS`, `IFNA`, `SWITCH`, `XOR`, `ISBLANK`, `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISNA` | `formula::wave2_ext` |
 
 ## Upcoming Waves
 

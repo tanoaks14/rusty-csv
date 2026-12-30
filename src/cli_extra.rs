@@ -5,12 +5,16 @@ use std::path::Path;
 
 use crate::ai::{explain_formula, nl_to_formula, suggest_cleaning};
 use crate::analytics::{column_numbers, pivot_sum, sheet_to_json, sheet_to_tsv, sparkline};
+use crate::diff::{diff_sheets, format_diff};
 use crate::domain::data_ops::remove_duplicates;
 use crate::error::{AppError, AppResult};
 use crate::grid::{GridView, render_grid};
 use crate::ops::load_sheet;
+use crate::quality::{format_profile, profile_sheet};
+use crate::recipe::{parse_recipe, replay_recipe};
 
-/// Execute extended subcommands (`pivot`, `spark`, `dedup`, `export`, `ai`).
+/// Execute extended subcommands (`pivot`, `spark`, `dedup`, `export`, `ai`,
+/// `diff`, `profile`, `recipe`).
 pub(crate) fn run_extra(cmd: &str, args: &[String]) -> AppResult<String> {
     match cmd {
         "pivot" => run_pivot(args),
@@ -18,6 +22,31 @@ pub(crate) fn run_extra(cmd: &str, args: &[String]) -> AppResult<String> {
         "dedup" => run_dedup(args),
         "export" => run_export(args),
         "ai" => run_ai(args),
+        "diff" => {
+            let old = load_sheet(Path::new(req(args, 0, "old_file")?))?;
+            let new = load_sheet(Path::new(req(args, 1, "new_file")?))?;
+            Ok(format_diff(&diff_sheets(&old, &new)))
+        }
+        "profile" => {
+            let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+            Ok(format_profile(&profile_sheet(&sheet), sheet.nrows()))
+        }
+        "recipe" => {
+            use std::io::Read as _;
+            let mut sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+            let rpath = Path::new(req(args, 1, "recipe_file")?);
+            let mut reader = std::io::BufReader::new(std::fs::File::open(rpath)?).take(1_048_577);
+            let mut script = String::new();
+            reader.read_to_string(&mut script)?;
+            if script.len() > 1_048_576 {
+                return Err(AppError::InvalidInput(
+                    "recipe file exceeds 1 MiB".to_owned(),
+                ));
+            }
+            let steps = parse_recipe(&script)?;
+            replay_recipe(&mut sheet, &steps)?;
+            Ok(render_grid(&sheet, &GridView::default()))
+        }
         other => Err(AppError::InvalidInput(format!("unknown command '{other}'"))),
     }
 }

@@ -8,6 +8,8 @@ use crate::domain::sheet::{CellEntry, Sheet, parse_coords};
 use crate::error::AppResult;
 use crate::formula::{eval_sheet_formula, format_value};
 use crate::ops::{FilterOp, filter_sheet, save_sheet, sort_sheet};
+use crate::recipe::RecipeStep;
+use crate::storage::wal::truncate_wal;
 use crate::tui::state::{Mode, QuitState, TuiApp};
 
 impl TuiApp {
@@ -55,6 +57,10 @@ impl TuiApp {
         let label = index_to_col(col);
         match sort_sheet(&mut self.sheet, &label, ascending) {
             Ok(()) => {
+                self.meta.extras.recipe.push(RecipeStep::Sort {
+                    col: label.clone(),
+                    ascending,
+                });
                 self.meta.dirty = true;
                 self.meta.last_sort = Some((col, ascending));
                 self.recompute();
@@ -122,7 +128,7 @@ impl TuiApp {
             "addcol" => self.add_col(args.first().copied()),
             "stats" => self.mode = Mode::Stats,
             "help" => self.mode = Mode::Help,
-            other => self.status = format!("Unknown command ':{other}'"),
+            other => self.run_tool_command(other, &args),
         }
     }
 
@@ -142,6 +148,9 @@ impl TuiApp {
             .map_or_else(|| self.meta.path.clone(), PathBuf::from);
         match save_sheet(&self.sheet, &dest) {
             Ok(()) => {
+                if let Some(wal) = &self.meta.extras.wal_path {
+                    let _ = truncate_wal(wal);
+                }
                 self.meta.path.clone_from(&dest);
                 self.meta.dirty = false;
                 self.status = format!("Saved to {}", dest.display());
@@ -189,12 +198,23 @@ impl TuiApp {
             FilterOp::parse(op_s).and_then(|op| filter_sheet(&self.sheet, col, op, val));
         match res {
             Ok(filtered) => {
+                if self.meta.extras.backup_sheet.is_none() {
+                    self.meta.extras.backup_sheet = Some(self.sheet.clone());
+                }
+                self.meta.extras.recipe.push(RecipeStep::Filter {
+                    col: col.to_owned(),
+                    op: op_s.to_owned(),
+                    value: val.to_owned(),
+                });
                 self.sheet = filtered;
                 self.viewport.cursor_row = 0;
                 self.viewport.row_offset = 0;
                 self.meta.dirty = true;
                 self.recompute();
-                self.status = format!("Filtered to {} rows", self.sheet.nrows());
+                self.status = format!(
+                    "Filtered to {} rows (:unfilter to restore)",
+                    self.sheet.nrows()
+                );
             }
             Err(err) => self.status = format!("Filter error: {err}"),
         }

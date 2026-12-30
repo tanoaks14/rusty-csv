@@ -4,12 +4,18 @@
 //! cleaning diffs, and explanations deterministically without network I/O.
 //! Suggestions are always returned as [`ProposedDiff`]s for explicit user
 //! confirmation — never auto-applied.
+//!
+//! To attach a local LLM server (Ollama / llama.cpp OpenAI-compatible
+//! endpoint), implement [`Provider::complete`] behind an opt-in adapter.
+
+pub mod debug;
 
 use crate::domain::address::{format_cell_ref, index_to_col};
 use crate::domain::formula::{FormulaError, Value};
 use crate::domain::sheet::{CellEntry, Sheet};
 use crate::error::AppResult;
 use crate::formula::eval_sheet_all;
+pub use debug::{detect_anomalies, diagnose_cell};
 
 /// Pluggable completion backend (local default, remote opt-in, noop fallback).
 pub trait Provider {

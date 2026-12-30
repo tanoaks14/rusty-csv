@@ -13,6 +13,9 @@ pub(crate) enum Token {
     Minus,
     Star,
     Slash,
+    Caret,
+    Ampersand,
+    Percent,
     Eq,
     NotEq,
     Lt,
@@ -48,7 +51,7 @@ pub(crate) fn lex(src: &str) -> AppResult<Vec<Token>> {
         }
         match c {
             '0'..='9' | '.' => tokens.push(lex_number(&mut chars)?),
-            'a'..='z' | 'A'..='Z' => tokens.push(lex_ident(&mut chars)),
+            'a'..='z' | 'A'..='Z' | '$' => tokens.push(lex_ident(&mut chars)),
             '"' => tokens.push(lex_string(&mut chars)?),
             '<' | '>' => tokens.push(lex_relational(&mut chars)?),
             _ => {
@@ -71,6 +74,9 @@ fn op_token(c: char) -> Option<Token> {
         '-' => Some(Token::Minus),
         '*' => Some(Token::Star),
         '/' => Some(Token::Slash),
+        '^' => Some(Token::Caret),
+        '&' => Some(Token::Ampersand),
+        '%' => Some(Token::Percent),
         '=' => Some(Token::Eq),
         '(' => Some(Token::LParen),
         ')' => Some(Token::RParen),
@@ -139,6 +145,11 @@ fn lex_number(chars: &mut Peekable<Chars<'_>>) -> AppResult<Token> {
 /// anything else becomes a [`Token::Ident`] (a function-name candidate).
 fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> Token {
     let mut text = String::new();
+    let has_col_lock = chars.peek() == Some(&'$');
+    if has_col_lock {
+        text.push('$');
+        chars.next();
+    }
     while let Some(&c) = chars.peek() {
         if c.is_ascii_alphabetic() {
             text.push(c);
@@ -146,6 +157,11 @@ fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> Token {
         } else {
             break;
         }
+    }
+    let has_row_lock = chars.peek() == Some(&'$');
+    if has_row_lock {
+        text.push('$');
+        chars.next();
     }
     let digit_start = text.len();
     while let Some(&d) = chars.peek() {
@@ -156,7 +172,7 @@ fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> Token {
             break;
         }
     }
-    if text.len() > digit_start {
+    if text.len() > digit_start && (!has_col_lock || digit_start > 1) {
         return Token::CellRef(text);
     }
     if text.eq_ignore_ascii_case("TRUE") {
@@ -168,16 +184,21 @@ fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> Token {
     }
 }
 
-/// Consume a string literal starting at the opening `"` (already peeked). The
-/// closing `"` terminates the string. There is no escape mechanism yet, so a
-/// literal `"` embedded inside the string is not supported; an unterminated
-/// string is an [`AppError::InvalidInput`].
+/// Consume a string literal starting at the opening `"`. Doubled quotes `""`
+/// decode to a literal `"` character (Excel/RFC-4180 convention).
 fn lex_string(chars: &mut Peekable<Chars<'_>>) -> AppResult<Token> {
     chars.next(); // opening quote
     let mut text = String::new();
     loop {
         match chars.next() {
-            Some('"') => break,
+            Some('"') => {
+                if chars.peek() == Some(&'"') {
+                    chars.next();
+                    text.push('"');
+                } else {
+                    break;
+                }
+            }
             Some(c) => text.push(c),
             None => {
                 return Err(AppError::InvalidInput(
@@ -232,7 +253,7 @@ mod tests {
 
     #[test]
     fn rejects_unrecognized_character() {
-        assert!(lex("1 & 2").is_err());
+        assert!(lex("1 @ 2").is_err());
     }
 
     #[test]
