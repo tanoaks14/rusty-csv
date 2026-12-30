@@ -1,9 +1,9 @@
 # rusty-csv
 
-A fast, safe-Rust columnar spreadsheet engine, formula evaluator, interactive terminal UI, CLI, and stdio MCP server for CSV, RCF (columnar format with zone maps & dictionary encoding), and stored-ZIP `.xlsx` files.
+A fast, safe-Rust columnar spreadsheet engine, formula evaluator, interactive terminal UI, CLI, and stdio MCP server for CSV, RCF (columnar format with zone maps & dictionary encoding), and `.xlsx` (stored & DEFLATE) files.
 
 - **Safe Rust (`unsafe_code = "forbid"`)** with strict Clippy pedantic lints (`unwrap_used`/`expect_used`/`panic` denied)
-- **Minimal dependencies** (`ratatui` + `crossterm` only in prod; zero-dep formula engine, RCF storage, `.xlsx` reader/writer, SVG charts, and MCP server)
+- **Minimal dependencies** (`ratatui`, `crossterm`, and pure-Rust `miniz_oxide` only in prod; zero-dep formula engine, RCF storage, XML/ZIP `.xlsx` reader/writer, SVG charts, and MCP server)
 - **94 Excel-compatible worksheet functions** (Wave 1: 36/36 = 100%, plus stats, text, date, logical, math, trig, financial, `Sheet2!A1`, `$A$1`, dynamic arrays) — see [docs/FUNCTION_PARITY.md](docs/FUNCTION_PARITY.md)
 
 ## Benchmarks
@@ -23,11 +23,14 @@ A fast, safe-Rust columnar spreadsheet engine, formula evaluator, interactive te
 
 | Operation | CSV (29 MB) | RCF v2 (31 MB) |
 |---|---:|---:|
+| `stats` | — | **0.06 s** |
 | `eval "=SUM(D1:D1000000)"` | — | **0.07 s** |
 | `eval '=SUMIF(B1:B1000000,"South",D1:D1000000)'` | — | **0.06 s** |
 | `pivot region,category qty --agg sum,avg,min,max,count` | 0.35 s (1-key) | **0.08 s** |
 | `chart region qty --agg avg` | — | **0.06 s** |
 | `spark qty` (64-char downsampled) | — | **0.07 s** |
+| `profile` (distinct/dups/IQR outliers) | — | **0.12 s** |
+| `filter qty >= 45` (120k matches) | — | **0.14 s** |
 
 *(RCF v1 was 42 MB; RCF v2 dictionary-encodes low-cardinality `Text` columns to 31 MB while keeping v1 readable.)*
 
@@ -96,7 +99,7 @@ Example MCP client config:
 
 ## Current Limitations
 
-- **`.xlsx` reader:** supports stored-ZIP archives (method 0, e.g. files exported by `rusty-csv` and uncompressed tools). DEFLATE-compressed (method 8) `.xlsx` files saved by Excel/LibreOffice return an explicit error until pure-Rust DEFLATE support is added.
+- **`.xlsx` styling & charts:** opens stored (method 0) and DEFLATE (method 8) `.xlsx` workbooks with shared strings, inline strings, numbers, booleans, formulas, and multi-sheet tabs (via Central Directory lookup), but does not preserve Excel cell styles, pivot caches, or embedded `.xlsx` charts.
 - **Function coverage:** 94 of ~480 Excel functions (`LET`/`LAMBDA`/`IRR`/`XIRR`/structured refs not yet implemented).
 - **No `mmap` / explicit SIMD intrinsics yet:** deliberately kept under `unsafe_code = "forbid"`; LLVM auto-vectorization + stored zone maps + bulk `as_chunks::<8>()` decoding already hit sub-50 µs selective queries on 10M rows.
 
