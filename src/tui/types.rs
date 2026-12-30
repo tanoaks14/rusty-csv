@@ -1,11 +1,16 @@
 //! Core TUI types: modes, viewport, hit-test layout, input buffer, and actions.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
+use crate::ai::ProposedDiff;
 use crate::domain::cond_fmt::ConditionalRule;
+use crate::domain::format::CellFormat;
 use crate::domain::sheet::Sheet;
-use crate::formula::DepGraph;
+use crate::domain::workbook::Workbook;
+use crate::formula::{DepGraph, SpillMap};
 use crate::recipe::RecipeStep;
+use crate::tui::selection::{ClipboardRange, Selection};
 
 /// Current interaction mode of the TUI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +22,7 @@ pub enum Mode {
     Help,
     Stats,
     Info,
+    CleanReview,
 }
 
 /// Cursor position and virtualized viewport window.
@@ -64,6 +70,19 @@ pub enum QuitState {
     Exiting,
 }
 
+/// Presentation, selection, workbook, and AI-review state attached to [`TuiExtras`].
+#[derive(Debug, Clone, Default)]
+pub struct ViewOpts {
+    pub formats: HashMap<usize, CellFormat>,
+    pub custom_widths: HashMap<usize, usize>,
+    pub freeze_cols: usize,
+    pub spills: SpillMap,
+    pub selection: Option<Selection>,
+    pub clipboard: Option<ClipboardRange>,
+    pub workbook: Option<Workbook>,
+    pub clean_queue: Vec<ProposedDiff>,
+}
+
 /// Extended engine state wired into the live TUI (DAG, WAL, filters, AI, CF).
 #[derive(Debug, Clone, Default)]
 pub struct TuiExtras {
@@ -74,6 +93,7 @@ pub struct TuiExtras {
     pub modal_title: String,
     pub modal_body: String,
     pub wal_path: Option<PathBuf>,
+    pub view: ViewOpts,
 }
 
 /// Session flags and search/file metadata.
@@ -181,6 +201,14 @@ impl InputBuf {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Move(isize, isize),
+    SelectMove(isize, isize),
+    Copy,
+    PasteRange,
+    ResizeCol(isize),
+    SwitchTab(usize),
+    ReviewYes,
+    ReviewNo,
+    ReviewAll,
     Page(isize),
     ScrollRows(isize),
     ScrollCols(isize),

@@ -10,6 +10,7 @@ mod nav;
 mod render;
 pub mod selection;
 mod state;
+mod tabs;
 mod tools;
 mod tools_ai;
 mod types;
@@ -175,9 +176,47 @@ fn map_key(key: KeyEvent, mode: Mode) -> Option<Action> {
     if matches!(mode, Mode::Edit | Mode::Command | Mode::Search) {
         return map_input_key(key);
     }
+    if mode == Mode::CleanReview {
+        return map_review_key(key);
+    }
+    if let Some(mod_action) = map_modified_key(key) {
+        return Some(mod_action);
+    }
+    map_normal_key(key)
+}
+
+fn map_review_key(key: KeyEvent) -> Option<Action> {
+    match key.code {
+        KeyCode::Char('y' | 'Y') => Some(Action::ReviewYes),
+        KeyCode::Char('n' | 'N') => Some(Action::ReviewNo),
+        KeyCode::Char('a' | 'A') => Some(Action::ReviewAll),
+        KeyCode::Esc | KeyCode::Char('q') => Some(Action::Escape),
+        _ => None,
+    }
+}
+
+fn map_modified_key(key: KeyEvent) -> Option<Action> {
+    if key.modifiers.contains(KeyModifiers::ALT)
+        && let KeyCode::Char(c) = key.code
+        && let Some(digit) = c.to_digit(10)
+        && digit >= 1
+    {
+        return Some(Action::SwitchTab((digit - 1) as usize));
+    }
+    if key.modifiers.contains(KeyModifiers::SHIFT) {
+        return match key.code {
+            KeyCode::Up => Some(Action::SelectMove(-1, 0)),
+            KeyCode::Down => Some(Action::SelectMove(1, 0)),
+            KeyCode::Left => Some(Action::SelectMove(0, -1)),
+            KeyCode::Right => Some(Action::SelectMove(0, 1)),
+            _ => None,
+        };
+    }
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         return match key.code {
-            KeyCode::Char('c' | 'q') => Some(Action::Quit),
+            KeyCode::Char('q') => Some(Action::Quit),
+            KeyCode::Char('c') => Some(Action::Copy),
+            KeyCode::Char('v') => Some(Action::PasteRange),
             KeyCode::Char('s') => Some(Action::Save),
             KeyCode::Char('z') => Some(Action::Undo),
             KeyCode::Char('y' | 'r') => Some(Action::Redo),
@@ -187,6 +226,10 @@ fn map_key(key: KeyEvent, mode: Mode) -> Option<Action> {
             _ => None,
         };
     }
+    None
+}
+
+fn map_normal_key(key: KeyEvent) -> Option<Action> {
     match key.code {
         KeyCode::Up | KeyCode::Char('k') => Some(Action::Move(-1, 0)),
         KeyCode::Down | KeyCode::Char('j') => Some(Action::Move(1, 0)),
@@ -200,6 +243,8 @@ fn map_key(key: KeyEvent, mode: Mode) -> Option<Action> {
         KeyCode::End | KeyCode::Char('G') => Some(Action::EndRow),
         KeyCode::Char('0') => Some(Action::FirstCol),
         KeyCode::Char('$') => Some(Action::LastCol),
+        KeyCode::Char('[') => Some(Action::ResizeCol(-2)),
+        KeyCode::Char(']') => Some(Action::ResizeCol(2)),
         KeyCode::Enter | KeyCode::F(2) | KeyCode::Char('e' | 'i') => Some(Action::EditCell),
         KeyCode::Char('=') => Some(Action::EditFormula),
         KeyCode::Backspace => Some(Action::Backspace),

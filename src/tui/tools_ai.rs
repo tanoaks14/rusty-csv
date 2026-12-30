@@ -62,18 +62,115 @@ impl TuiApp {
             "No cleaning issues or outliers found".clone_into(&mut self.status);
             return;
         }
-        let mut body = format!(
-            "{} proposed review item(s) (never auto-applied):\n",
-            diffs.len()
-        );
-        for d in diffs.iter().take(25) {
-            let _ = writeln!(
-                body,
-                "  {}: '{}' -> '{}' ({})",
-                d.cell_ref, d.before, d.after, d.reason
-            );
+        self.meta.extras.view.clean_queue = diffs;
+        self.mode = Mode::CleanReview;
+    }
+
+    pub(crate) fn tool_chart(&mut self, args: &[&str]) {
+        let (Some(&lbl), Some(&val)) = (args.first(), args.get(1)) else {
+            "Usage: :chart <label_col> <val_col>".clone_into(&mut self.status);
+            return;
+        };
+        match crate::analytics_ext::render_bar_chart(&self.sheet, lbl, val, 26) {
+            Ok(chart) => self.show_modal(&format!("Chart: {lbl} vs {val}"), chart),
+            Err(err) => self.status = format!("Chart error: {err}"),
         }
-        self.show_modal("AI Cleaning & Outlier Review", body);
+    }
+
+    pub(crate) fn tool_fmt(&mut self, args: &[&str]) {
+        let (Some(&col_sel), Some(&spec)) = (args.first(), args.get(1)) else {
+            "Usage: :fmt <col> <general|fixed2|currency|percent|thousands>"
+                .clone_into(&mut self.status);
+            return;
+        };
+        let res = self
+            .sheet
+            .find_column(col_sel)
+            .and_then(|c| Ok((c, crate::domain::format::CellFormat::parse(spec)?)));
+        match res {
+            Ok((col, fmt)) => {
+                self.meta.extras.view.formats.insert(col, fmt);
+                self.status = format!("Formatted column '{col_sel}' as {spec}");
+            }
+            Err(err) => self.status = format!("Format error: {err}"),
+        }
+    }
+
+    pub(crate) fn tool_width(&mut self, args: &[&str]) {
+        let (Some(&col_sel), Some(w)) = (
+            args.first(),
+            args.get(1).and_then(|s| s.parse::<usize>().ok()),
+        ) else {
+            "Usage: :width <col> <4..48>".clone_into(&mut self.status);
+            return;
+        };
+        match self.sheet.find_column(col_sel) {
+            Ok(c) => {
+                let clamped = w.clamp(4, 48);
+                self.meta.extras.view.custom_widths.insert(c, clamped);
+                if let Some(slot) = self.col_widths.get_mut(c) {
+                    *slot = clamped;
+                }
+                self.status = format!("Column '{col_sel}' width = {clamped}");
+            }
+            Err(err) => self.status = format!("Width error: {err}"),
+        }
+    }
+
+    pub(crate) fn tool_freeze(&mut self, args: &[&str]) {
+        let n = args
+            .first()
+            .and_then(|s| s.parse::<usize>().ok())
+            .unwrap_or(0);
+        self.meta.extras.view.freeze_cols = n.min(self.sheet.ncols());
+        self.status = format!("Frozen left columns: {}", self.meta.extras.view.freeze_cols);
+    }
+
+    pub(crate) fn tool_multisort(&mut self, args: &[&str]) {
+        if args.len() < 2 || !args.len().is_multiple_of(2) {
+            "Usage: :multisort <col1> <asc|desc> <col2> <asc|desc>".clone_into(&mut self.status);
+            return;
+        }
+        let keys: Vec<(&str, bool)> = args
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|[c, d]| (*c, !d.eq_ignore_ascii_case("desc")))
+            .collect();
+        match crate::ops_ext::multisort_sheet(&mut self.sheet, &keys) {
+            Ok(()) => {
+                self.meta.dirty = true;
+                self.recompute();
+                "Applied multi-key sort".clone_into(&mut self.status);
+            }
+            Err(err) => self.status = format!("Multisort error: {err}"),
+        }
+    }
+
+    pub(crate) fn tool_goalseek(&mut self, args: &[&str]) {
+        let (Some(&in_r), Some(&f_r), Some(target)) = (
+            args.first(),
+            args.get(1),
+            args.get(2)
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|n| n.is_finite()),
+        ) else {
+            "Usage: :goalseek <input_cell> <formula_cell> <target>".clone_into(&mut self.status);
+            return;
+        };
+        match crate::solver::goal_seek(&self.sheet, in_r, f_r, target, 1.0) {
+            Ok(res) if res.converged => {
+                let _ = self.sheet.set_input(in_r, &format!("{:.6}", res.value));
+                self.meta.dirty = true;
+                self.recompute();
+                self.status = format!(
+                    "Goal Seek: {in_r} = {:.4} ({f_r} = {:.4})",
+                    res.value, res.output
+                );
+            }
+            Ok(res) => self.status = format!("Did not converge (best {in_r} = {:.4})", res.value),
+            Err(err) => self.status = format!("Goal Seek error: {err}"),
+        }
     }
 
     pub(crate) fn tool_explain(&mut self) {

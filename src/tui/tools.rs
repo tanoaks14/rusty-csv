@@ -13,11 +13,20 @@ use crate::tui::state::TuiApp;
 impl TuiApp {
     /// Dispatch extended power commands entered via `:`.
     pub(crate) fn run_tool_command(&mut self, cmd: &str, args: &[&str]) {
+        if self.tab_command(cmd, args) {
+            return;
+        }
         match cmd {
             "filldown" | "fd" => self.tool_filldown(args),
             "replace" => self.tool_replace(args),
             "unfilter" | "reset" => self.tool_unfilter(),
             "pivot" => self.tool_pivot(args),
+            "chart" => self.tool_chart(args),
+            "fmt" => self.tool_fmt(args),
+            "width" => self.tool_width(args),
+            "freeze" => self.tool_freeze(args),
+            "multisort" => self.tool_multisort(args),
+            "goalseek" => self.tool_goalseek(args),
             "spark" => self.tool_spark(args),
             "dedup" => self.tool_dedup(args),
             "splitcol" => self.tool_splitcol(args),

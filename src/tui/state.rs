@@ -7,10 +7,9 @@ use std::path::PathBuf;
 use crate::domain::address::{format_cell_ref, index_to_col};
 use crate::domain::formula::Value;
 use crate::domain::sheet::{CellEntry, Sheet};
-use crate::formula::{DepGraph, eval_sheet_all, extract_precedents, format_value};
-use crate::storage::wal::{WalEntry, append_edit};
+use crate::formula::{DepGraph, compute_spills, eval_sheet_all, format_value};
 pub use crate::tui::types::{
-    Action, GridLayout, InputBuf, Mode, QuitState, SessionMeta, TuiExtras, Viewport,
+    Action, GridLayout, InputBuf, Mode, QuitState, SessionMeta, TuiExtras, ViewOpts, Viewport,
 };
 
 const MAX_COL_WIDTH: usize = 24;
@@ -35,6 +34,7 @@ impl TuiApp {
     pub fn new(sheet: Sheet, path: PathBuf) -> Self {
         let eval_cache = eval_sheet_all(&sheet);
         let col_widths = compute_widths(&sheet, &eval_cache);
+        let spills = compute_spills(&sheet, &eval_cache);
         let status = format!(
             "{}x{} | click/arrows/Tab · Enter/F2 edit · Ctrl+S save · ? help",
             sheet.nrows(),
@@ -53,6 +53,10 @@ impl TuiApp {
                 layout: GridLayout::default(),
                 extras: TuiExtras {
                     dag,
+                    view: ViewOpts {
+                        spills,
+                        ..ViewOpts::default()
+                    },
                     ..TuiExtras::default()
                 },
             },
@@ -100,6 +104,13 @@ impl TuiApp {
         match self.mode {
             Mode::Normal => self.apply_normal(action),
             Mode::Edit | Mode::Command | Mode::Search => self.apply_input(action),
+            Mode::CleanReview => match action {
+                Action::ReviewYes => self.review_step(true, false),
+                Action::ReviewNo => self.review_step(false, false),
+                Action::ReviewAll => self.review_step(false, true),
+                Action::Escape | Action::Quit => self.mode = Mode::Normal,
+                _ => {}
+            },
             Mode::Help | Mode::Stats | Mode::Info => {
                 if matches!(
                     action,
@@ -119,9 +130,51 @@ impl TuiApp {
         if !matches!(action, Action::Quit) {
             self.meta.quit = QuitState::Running;
         }
+        if self.apply_normal_nav(action) {
+            return;
+        }
         match action {
-            Action::Move(dr, dc) => self.move_cursor(*dr, *dc),
-            Action::Tab(dc) => self.move_cursor(0, *dc),
+            Action::Enter | Action::EditCell => self.begin_edit(self.active_raw()),
+            Action::EditFormula => self.begin_edit("=".to_owned()),
+            Action::Paste(t) => self.begin_edit(t.replace(['\r', '\n'], " ")),
+            Action::Delete | Action::Backspace => self.clear_active_cell(),
+            Action::Copy => self.copy_active(),
+            Action::PasteRange => self.paste_active(),
+            Action::ResizeCol(d) => self.resize_active_col(*d),
+            Action::SwitchTab(idx) => self.switch_tab(*idx),
+            Action::Undo => self.do_undo(),
+            Action::Redo => self.do_redo(),
+            Action::Save => self.cmd_save(&[]),
+            Action::SortAsc => self.do_sort(self.viewport.cursor_col, true),
+            Action::SortDesc => self.do_sort(self.viewport.cursor_col, false),
+            Action::AddRow => self.add_row(),
+            Action::AddCol => self.add_col(None),
+            Action::StartSearch => self.enter_mode(Mode::Search),
+            Action::NextSearch => self.repeat_search(),
+            Action::StartCommand => self.enter_mode(Mode::Command),
+            Action::ToggleHelp => self.mode = Mode::Help,
+            Action::Click(x, y) => self.handle_click(*x, *y),
+            Action::Quit => self.request_quit(false),
+            _ => {}
+        }
+    }
+
+    fn enter_mode(&mut self, mode: Mode) {
+        self.input.clear();
+        self.mode = mode;
+    }
+
+    fn apply_normal_nav(&mut self, action: &Action) -> bool {
+        match action {
+            Action::Move(dr, dc) => {
+                self.meta.extras.view.selection = None;
+                self.move_cursor(*dr, *dc);
+            }
+            Action::SelectMove(dr, dc) => self.extend_selection(*dr, *dc),
+            Action::Tab(dc) => {
+                self.meta.extras.view.selection = None;
+                self.move_cursor(0, *dc);
+            }
             Action::Page(dir) => {
                 let step = isize::try_from(self.viewport.visible_rows.max(1)).unwrap_or(20);
                 self.move_cursor(dir.saturating_mul(step), 0);
@@ -138,31 +191,9 @@ impl TuiApp {
                 self.viewport.cursor_row,
                 self.sheet.ncols().saturating_sub(1),
             ),
-            Action::Enter | Action::EditCell => self.begin_edit(self.active_raw()),
-            Action::EditFormula => self.begin_edit("=".to_owned()),
-            Action::Paste(t) => self.begin_edit(t.replace(['\r', '\n'], " ")),
-            Action::Delete | Action::Backspace => self.clear_active_cell(),
-            Action::Undo => self.do_undo(),
-            Action::Redo => self.do_redo(),
-            Action::Save => self.cmd_save(&[]),
-            Action::SortAsc => self.do_sort(self.viewport.cursor_col, true),
-            Action::SortDesc => self.do_sort(self.viewport.cursor_col, false),
-            Action::AddRow => self.add_row(),
-            Action::AddCol => self.add_col(None),
-            Action::StartSearch => {
-                self.input.clear();
-                self.mode = Mode::Search;
-            }
-            Action::NextSearch => self.repeat_search(),
-            Action::StartCommand => {
-                self.input.clear();
-                self.mode = Mode::Command;
-            }
-            Action::ToggleHelp => self.mode = Mode::Help,
-            Action::Click(x, y) => self.handle_click(*x, *y),
-            Action::Quit => self.request_quit(false),
-            _ => {}
+            _ => return false,
         }
+        true
     }
 
     fn apply_input(&mut self, action: &Action) {
@@ -216,64 +247,16 @@ impl TuiApp {
         }
     }
 
-    fn commit_edit(&mut self, text: &str) {
-        let (col, row) = (self.viewport.cursor_col, self.viewport.cursor_row);
-        let entry = Sheet::parse_input(text);
-        let grew = col >= self.sheet.ncols() || row >= self.sheet.nrows();
-        self.sheet.set_cell(col, row, entry.clone());
-        let preds = match &entry {
-            CellEntry::Formula(src) => extract_precedents(src),
-            _ => Vec::new(),
-        };
-        self.meta.extras.dag.set_precedents((col, row), preds);
-        self.meta
-            .extras
-            .recipe
-            .push(crate::recipe::RecipeStep::SetCell {
-                ref_str: self.active_ref(),
-                raw: text.to_owned(),
-            });
-        if let Some(wal) = &self.meta.extras.wal_path
-            && let (Ok(c), Ok(r)) = (u32::try_from(col), u32::try_from(row))
-        {
-            let _ = append_edit(
-                wal,
-                &WalEntry {
-                    col: c,
-                    row: r,
-                    raw_input: text.to_owned(),
-                },
-            );
-        }
-        self.meta.dirty = true;
-        if grew {
-            self.recompute();
-        } else {
-            self.meta
-                .extras
-                .dag
-                .recalc_dirty(&self.sheet, &mut self.eval_cache, &[(col, row)]);
-        }
-        self.status = format!("Updated {}", self.active_ref());
-    }
-
-    fn clear_active_cell(&mut self) {
-        if self.sheet.nrows() == 0 || self.sheet.ncols() == 0 {
-            return;
-        }
-        self.sheet.set_cell(
-            self.viewport.cursor_col,
-            self.viewport.cursor_row,
-            CellEntry::Empty,
-        );
-        self.meta.dirty = true;
-        self.recompute();
-        self.status = format!("Cleared {}", self.active_ref());
-    }
-
     pub(crate) fn recompute(&mut self) {
         self.eval_cache = eval_sheet_all(&self.sheet);
-        self.col_widths = compute_widths(&self.sheet, &self.eval_cache);
+        self.meta.extras.view.spills = compute_spills(&self.sheet, &self.eval_cache);
+        let mut widths = compute_widths(&self.sheet, &self.eval_cache);
+        for (&col, &custom) in &self.meta.extras.view.custom_widths {
+            if let Some(slot) = widths.get_mut(col) {
+                *slot = custom;
+            }
+        }
+        self.col_widths = widths;
         self.rebuild_dag();
         self.clamp_scroll();
     }
