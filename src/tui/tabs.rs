@@ -12,6 +12,21 @@ use crate::domain::workbook::Workbook;
 use crate::tui::chrome::{ACTIVE_HDR_BG, HEADER_BG};
 use crate::tui::state::{Mode, TuiApp};
 
+/// Load a multi-sheet `.xlsx` workbook into tabs if `path` has 2+ sheets.
+pub(crate) fn load_multi_xlsx(path: &std::path::Path, sheet: &mut Sheet) -> Option<Workbook> {
+    if path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
+        && let Ok(wb) = crate::storage::xlsx_read::read_xlsx_workbook(path)
+        && wb.len() > 1
+    {
+        *sheet = wb.active().clone();
+        return Some(wb);
+    }
+    None
+}
+
 /// Render the workbook tab strip when the session has 2+ tabs.
 pub(crate) fn draw_tab_bar(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     let Some(wb) = &app.meta.extras.view.workbook else {

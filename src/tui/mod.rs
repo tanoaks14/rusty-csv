@@ -71,10 +71,12 @@ impl Drop for TerminalGuard {
 /// automatically replaying any orphaned `.rcf.wal` crash-recovery log.
 pub fn run_tui(path: &Path) -> AppResult<()> {
     let (mut sheet, banner) = load_sheet_with_recovery(path)?;
+    let wb_opt = tabs::load_multi_xlsx(path, &mut sheet);
     let wal_path = path.with_extension("rcf.wal");
     let recovered = crate::storage::wal::replay_wal(&wal_path, &mut sheet).unwrap_or(0);
     let mut app = TuiApp::new(sheet, path.to_path_buf());
     app.meta.extras.wal_path = Some(wal_path);
+    app.meta.extras.view.workbook = wb_opt;
     if recovered > 0 {
         app.meta.dirty = true;
         app.status = format!("Recovered {recovered} edit(s) from WAL — Ctrl+S to save");
