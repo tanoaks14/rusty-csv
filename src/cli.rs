@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 
 use crate::domain::sheet::Sheet;
 use crate::error::{AppError, AppResult};
-use crate::formula::{eval_sheet_formula, format_value};
 use crate::grid::{GridView, render_grid};
 use crate::ops::{
     FilterOp, filter_sheet, format_summary, load_sheet, save_sheet, sort_sheet, summarize_sheet,
@@ -142,10 +141,7 @@ pub fn run_command(cmd: &Command) -> AppResult<String> {
             let sheet = load_sheet(path)?;
             Ok(format_summary(&summarize_sheet(&sheet), sheet.nrows()))
         }
-        Command::Eval { path, formula } => {
-            let val = eval_sheet_formula(&load_sheet(path)?, formula)?;
-            Ok(format!("{}\n", format_value(&val)))
-        }
+        Command::Eval { path, formula } => crate::cli_extra::run_eval(path, formula),
         Command::Convert { input, output } => {
             let sheet = load_sheet(input)?;
             save_sheet(&sheet, output)?;
