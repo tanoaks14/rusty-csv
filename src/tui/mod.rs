@@ -9,6 +9,8 @@ mod commands;
 mod nav;
 mod render;
 mod state;
+mod tools;
+mod tools_ai;
 mod types;
 
 use std::io;

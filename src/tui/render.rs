@@ -10,6 +10,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::Block;
 
 use crate::domain::address::index_to_col;
+use crate::domain::cond_fmt::{FormatTag, evaluate_rules};
 use crate::domain::formula::Value;
 use crate::domain::sheet::CellEntry;
 use crate::formula::format_value;
@@ -43,6 +44,12 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &TuiApp) -> (usize, usize, GridLa
             let summary = format_summary(&summarize_sheet(&app.sheet), app.sheet.nrows());
             draw_modal(frame, area, "Column Statistics", &summary);
         }
+        Mode::Info => draw_modal(
+            frame,
+            area,
+            &app.meta.extras.modal_title,
+            &app.meta.extras.modal_body,
+        ),
         _ => {}
     }
     let vis_cols = layout.cols.len().max(1);
@@ -132,6 +139,9 @@ fn draw_grid_body(app: &TuiApp, layout: &GridLayout, vis_rows: usize, buf: &mut 
         .saturating_add(vis_rows)
         .min(app.sheet.nrows());
     let num_w = usize::from(layout.gutter_w).saturating_sub(1);
+    let active = (app.viewport.cursor_col, app.viewport.cursor_row);
+    let preds = app.meta.extras.dag.precedents_of(active);
+    let deps = app.meta.extras.dag.dependents_of(active);
     for (screen_r, row_idx) in (app.viewport.row_offset..row_end).enumerate() {
         let y = layout
             .body_top_y
@@ -159,7 +169,15 @@ fn draw_grid_body(app: &TuiApp, layout: &GridLayout, vis_rows: usize, buf: &mut 
                 || (String::new(), false),
                 |v| (format_value(v), matches!(v, Value::Number(_))),
             );
-            let style = cell_style(val, is_formula, is_cursor, row_idx);
+            let cf_tag = val.and_then(|v| evaluate_rules(&app.meta.extras.cond_rules, col_idx, v));
+            let is_pred = preds.contains(&(col_idx, row_idx));
+            let is_dep = deps.contains(&(col_idx, row_idx));
+            let style = cell_style(
+                val,
+                is_formula,
+                is_cursor,
+                (row_idx, cf_tag, is_pred, is_dep),
+            );
             let inner = usize::from(w).saturating_sub(2);
             let cell_str = format!(" {} ", truncate_pad(&text, inner, right));
             buf.set_string(x, y, cell_str, style);
@@ -167,17 +185,32 @@ fn draw_grid_body(app: &TuiApp, layout: &GridLayout, vis_rows: usize, buf: &mut 
     }
 }
 
-fn cell_style(val: Option<&Value>, is_formula: bool, is_cursor: bool, row_idx: usize) -> Style {
+fn cell_style(
+    val: Option<&Value>,
+    is_formula: bool,
+    is_cursor: bool,
+    ctx: (usize, Option<FormatTag>, bool, bool),
+) -> Style {
+    let (row_idx, cf_tag, is_pred, is_dep) = ctx;
     if is_cursor {
         return Style::default()
             .bg(CURSOR_BG)
             .fg(Color::White)
             .add_modifier(Modifier::BOLD);
     }
-    let bg = if row_idx.is_multiple_of(2) {
+    let base_bg = if row_idx.is_multiple_of(2) {
         BG
     } else {
         Color::Rgb(27, 30, 40)
+    };
+    let bg = match (cf_tag, is_pred, is_dep) {
+        (Some(FormatTag::Green), _, _) => Color::Rgb(26, 66, 44),
+        (Some(FormatTag::Red), _, _) => Color::Rgb(84, 30, 34),
+        (Some(FormatTag::Yellow), _, _) => Color::Rgb(80, 66, 22),
+        (Some(FormatTag::Blue), _, _) => Color::Rgb(28, 52, 92),
+        (None, true, _) => Color::Rgb(28, 56, 76),
+        (None, false, true) => Color::Rgb(30, 62, 46),
+        (None, false, false) => base_bg,
     };
     let fg = match val {
         Some(Value::Error(_)) => {

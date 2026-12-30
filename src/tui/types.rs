@@ -2,6 +2,11 @@
 
 use std::path::PathBuf;
 
+use crate::domain::cond_fmt::ConditionalRule;
+use crate::domain::sheet::Sheet;
+use crate::formula::DepGraph;
+use crate::recipe::RecipeStep;
+
 /// Current interaction mode of the TUI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -11,6 +16,7 @@ pub enum Mode {
     Search,
     Help,
     Stats,
+    Info,
 }
 
 /// Cursor position and virtualized viewport window.
@@ -58,6 +64,18 @@ pub enum QuitState {
     Exiting,
 }
 
+/// Extended engine state wired into the live TUI (DAG, WAL, filters, AI, CF).
+#[derive(Debug, Clone, Default)]
+pub struct TuiExtras {
+    pub backup_sheet: Option<Sheet>,
+    pub cond_rules: Vec<ConditionalRule>,
+    pub dag: DepGraph,
+    pub recipe: Vec<RecipeStep>,
+    pub modal_title: String,
+    pub modal_body: String,
+    pub wal_path: Option<PathBuf>,
+}
+
 /// Session flags and search/file metadata.
 #[derive(Debug, Clone)]
 pub struct SessionMeta {
@@ -68,6 +86,7 @@ pub struct SessionMeta {
     pub needs_redraw: bool,
     pub last_sort: Option<(usize, bool)>,
     pub layout: GridLayout,
+    pub extras: TuiExtras,
 }
 
 /// Single-line editable text buffer with char-indexed cursor.

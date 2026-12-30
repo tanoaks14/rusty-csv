@@ -7,8 +7,11 @@ use std::path::PathBuf;
 use crate::domain::address::{format_cell_ref, index_to_col};
 use crate::domain::formula::Value;
 use crate::domain::sheet::{CellEntry, Sheet};
-use crate::formula::{eval_sheet_all, format_value};
-pub use crate::tui::types::{Action, GridLayout, InputBuf, Mode, QuitState, SessionMeta, Viewport};
+use crate::formula::{DepGraph, eval_sheet_all, extract_precedents, format_value};
+use crate::storage::wal::{WalEntry, append_edit};
+pub use crate::tui::types::{
+    Action, GridLayout, InputBuf, Mode, QuitState, SessionMeta, TuiExtras, Viewport,
+};
 
 const MAX_COL_WIDTH: usize = 24;
 const MIN_COL_WIDTH: usize = 6;
@@ -37,6 +40,8 @@ impl TuiApp {
             sheet.nrows(),
             sheet.ncols()
         );
+        let dag = DepGraph::from_sheet(&sheet);
+        let wal_path = Some(path.with_extension("rcf.wal"));
         Self {
             sheet,
             meta: SessionMeta {
@@ -47,6 +52,11 @@ impl TuiApp {
                 needs_redraw: true,
                 last_sort: None,
                 layout: GridLayout::default(),
+                extras: TuiExtras {
+                    dag,
+                    wal_path,
+                    ..TuiExtras::default()
+                },
             },
             eval_cache,
             col_widths,
@@ -92,7 +102,7 @@ impl TuiApp {
         match self.mode {
             Mode::Normal => self.apply_normal(action),
             Mode::Edit | Mode::Command | Mode::Search => self.apply_input(action),
-            Mode::Help | Mode::Stats => {
+            Mode::Help | Mode::Stats | Mode::Info => {
                 if matches!(
                     action,
                     Action::Escape
@@ -209,11 +219,43 @@ impl TuiApp {
     }
 
     fn commit_edit(&mut self, text: &str) {
+        let (col, row) = (self.viewport.cursor_col, self.viewport.cursor_row);
         let entry = Sheet::parse_input(text);
-        self.sheet
-            .set_cell(self.viewport.cursor_col, self.viewport.cursor_row, entry);
+        let grew = col >= self.sheet.ncols() || row >= self.sheet.nrows();
+        self.sheet.set_cell(col, row, entry.clone());
+        let preds = match &entry {
+            CellEntry::Formula(src) => extract_precedents(src),
+            _ => Vec::new(),
+        };
+        self.meta.extras.dag.set_precedents((col, row), preds);
+        self.meta
+            .extras
+            .recipe
+            .push(crate::recipe::RecipeStep::SetCell {
+                ref_str: self.active_ref(),
+                raw: text.to_owned(),
+            });
+        if let Some(wal) = &self.meta.extras.wal_path
+            && let (Ok(c), Ok(r)) = (u32::try_from(col), u32::try_from(row))
+        {
+            let _ = append_edit(
+                wal,
+                &WalEntry {
+                    col: c,
+                    row: r,
+                    raw_input: text.to_owned(),
+                },
+            );
+        }
         self.meta.dirty = true;
-        self.recompute();
+        if grew {
+            self.recompute();
+        } else {
+            self.meta
+                .extras
+                .dag
+                .recalc_dirty(&self.sheet, &mut self.eval_cache, &[(col, row)]);
+        }
         self.status = format!("Updated {}", self.active_ref());
     }
 
@@ -234,6 +276,7 @@ impl TuiApp {
     pub(crate) fn recompute(&mut self) {
         self.eval_cache = eval_sheet_all(&self.sheet);
         self.col_widths = compute_widths(&self.sheet, &self.eval_cache);
+        self.rebuild_dag();
         self.clamp_scroll();
     }
 }

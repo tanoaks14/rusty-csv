@@ -72,7 +72,7 @@ pub(crate) fn draw_status_bar(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
             format!("/{before}▌{after}")
         }
         Mode::Edit => " ENTER save+down | TAB save+right | ←/→ cursor | ESC cancel ".to_owned(),
-        Mode::Help | Mode::Stats => " ESC / ENTER / Click close ".to_owned(),
+        Mode::Help | Mode::Stats | Mode::Info => " ESC / ENTER / Click close ".to_owned(),
         Mode::Normal => {
             let nrows = app.sheet.nrows();
             let pos = if nrows == 0 {
@@ -136,5 +136,12 @@ Commands (press :)
   :w [path] | :wq    Save / save & quit   |   :q / :q!  Quit
   :sort <col> [desc] Sort column          |   :filter <c> <op> <v>
   :eval <formula>    Evaluate formula     |   :addrow / :addcol [name]
-  :goto <row|A1>     Jump to row or cell  |   :stats   Stats popup"
+  :goto <row|A1>     Jump to row or cell  |   :stats   Stats popup
+  :unfilter          Clear active filter  |   :filldown [n]  Autofill
+  :replace <a> <b>   Find & replace       |   :pivot <g> <v> PivotTable
+  :spark <col>       Unicode sparkline    |   :dedup [col]   Deduplicate
+  :splitcol <c> <d>  Text to columns      |   :validate <c> <rule>
+  :quality           IQR/drift profile    |   :clean   AI review diffs
+  :diagnose          Debug active formula |   :ask <q> NL -> formula
+  :cf <c> <op> <v> <color>  Cond. format  |   :recipe [path] Save script"
 }
