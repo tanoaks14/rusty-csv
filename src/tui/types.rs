@@ -67,6 +67,7 @@ pub struct SessionMeta {
     pub last_search: String,
     pub needs_redraw: bool,
     pub last_sort: Option<(usize, bool)>,
+    pub layout: GridLayout,
 }
 
 /// Single-line editable text buffer with char-indexed cursor.
