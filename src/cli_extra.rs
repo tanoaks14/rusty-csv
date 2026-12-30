@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::ai::{explain_formula, nl_to_formula, suggest_cleaning};
 use crate::analytics::{column_numbers, pivot_sum, sheet_to_json, sheet_to_tsv, sparkline};
+use crate::analytics_ext::{export_html, render_bar_chart};
 use crate::diff::{diff_sheets, format_diff};
 use crate::domain::data_ops::remove_duplicates;
 use crate::error::{AppError, AppResult};
@@ -21,6 +22,15 @@ pub(crate) fn run_extra(cmd: &str, args: &[String]) -> AppResult<String> {
         "spark" => run_spark(args),
         "dedup" => run_dedup(args),
         "export" => run_export(args),
+        "chart" => {
+            let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+            render_bar_chart(
+                &sheet,
+                req(args, 1, "label_col")?,
+                req(args, 2, "val_col")?,
+                24,
+            )
+        }
         "ai" => run_ai(args),
         "diff" => {
             let old = load_sheet(Path::new(req(args, 0, "old_file")?))?;
@@ -79,8 +89,9 @@ fn run_export(args: &[String]) -> AppResult<String> {
     match req(args, 1, "format")?.to_ascii_lowercase().as_str() {
         "json" => Ok(sheet_to_json(&sheet)),
         "tsv" => Ok(sheet_to_tsv(&sheet)),
+        "html" => Ok(export_html(&sheet, "rusty-csv report")),
         other => Err(AppError::InvalidInput(format!(
-            "unsupported export format '{other}' (use json or tsv)"
+            "unsupported export format '{other}' (use json, tsv, or html)"
         ))),
     }
 }

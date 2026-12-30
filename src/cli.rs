@@ -70,7 +70,8 @@ USAGE:
   rusty-csv pivot <file> <group_col> <val_col>
   rusty-csv spark <file> <col>
   rusty-csv dedup <file> <col>
-  rusty-csv export <file> <json|tsv>
+  rusty-csv export <file> <json|tsv|html>
+  rusty-csv chart <file> <label_col> <val_col>
   rusty-csv diff <old> <new>
   rusty-csv profile <file>
   rusty-csv recipe <file> <script.recipe>
@@ -106,7 +107,7 @@ pub fn parse_args(args: &[String]) -> AppResult<Command> {
         "tui" | "ui" => Ok(Command::Tui {
             path: PathBuf::from(req(rest, 0, "file")?),
         }),
-        "pivot" | "spark" | "dedup" | "export" | "ai" | "diff" | "profile" | "recipe" => {
+        "pivot" | "spark" | "dedup" | "export" | "chart" | "ai" | "diff" | "profile" | "recipe" => {
             Ok(Command::Extra {
                 cmd: cmd.to_owned(),
                 args: rest.to_vec(),

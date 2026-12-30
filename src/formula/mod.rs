@@ -5,6 +5,7 @@
 //! Evaluation errors such as division by zero are typed values that propagate,
 //! never panics; syntax errors are reported as [`crate::error::AppError`].
 
+pub mod autocomplete;
 mod builtins;
 mod cond_agg;
 pub mod dag;
@@ -27,6 +28,7 @@ mod wave2_ext;
 
 use crate::domain::formula::Value;
 use crate::error::AppResult;
+pub use autocomplete::{FUNCTION_NAMES, suggest_completions};
 pub use dag::{Coord, DepGraph, extract_precedents};
 pub use pushdown::try_eval_table_fast;
 pub use resolver::{MapResolver, NoResolver, Resolver};
