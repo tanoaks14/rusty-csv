@@ -5,7 +5,10 @@ use std::path::Path;
 
 use crate::ai::{explain_formula, nl_to_formula, suggest_cleaning};
 use crate::analytics::{sheet_to_json, sheet_to_tsv, sparkline};
-use crate::analytics_ext::{column_numbers_table, export_html, pivot_table_sum, render_bar_chart};
+use crate::analytics_ext::{column_numbers_table, export_html_with_chart, pivot_table_sum};
+use crate::chart::{
+    ChartAgg, ChartOptions, aggregate_chart_table, render_smart_bar_chart, render_svg_bar_chart,
+};
 use crate::diff::{diff_sheets, format_diff};
 use crate::domain::data_ops::remove_duplicates;
 use crate::domain::sheet::Sheet;
@@ -25,15 +28,7 @@ pub(crate) fn run_extra(cmd: &str, args: &[String]) -> AppResult<String> {
         "spark" => run_spark(args),
         "dedup" => run_dedup(args),
         "export" => run_export(args),
-        "chart" => {
-            let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
-            render_bar_chart(
-                &sheet,
-                req(args, 1, "label_col")?,
-                req(args, 2, "val_col")?,
-                24,
-            )
-        }
+        "chart" => run_chart(args),
         "goalseek" => run_goalseek(args),
         "ai" => run_ai(args),
         "diff" => {
@@ -125,12 +120,75 @@ fn run_dedup(args: &[String]) -> AppResult<String> {
     ))
 }
 
+fn run_chart(args: &[String]) -> AppResult<String> {
+    let table = load_table(Path::new(req(args, 0, "file")?))?;
+    let lbl = req(args, 1, "label_col")?;
+    let val = req(args, 2, "val_col")?;
+    let mut opts = ChartOptions::default();
+    let mut svg = false;
+    let mut i = 3;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--agg" => {
+                opts.agg = ChartAgg::parse(req(args, i + 1, "agg")?)?;
+                i += 2;
+            }
+            "--top" => {
+                opts.top = req(args, i + 1, "top")?
+                    .parse::<usize>()
+                    .map_err(|_| AppError::InvalidInput("invalid --top".to_owned()))?;
+                i += 2;
+            }
+            "--width" => {
+                opts.width = req(args, i + 1, "width")?
+                    .parse::<usize>()
+                    .map_err(|_| AppError::InvalidInput("invalid --width".to_owned()))?;
+                i += 2;
+            }
+            "--asc" => {
+                opts.sort_desc = false;
+                i += 1;
+            }
+            "--svg" => {
+                svg = true;
+                i += 1;
+            }
+            other => return Err(AppError::InvalidInput(format!("unknown flag '{other}'"))),
+        }
+    }
+    let series = aggregate_chart_table(&table, lbl, val, &opts)?;
+    let title = format!("Chart: {}({val}) by {lbl}", opts.agg.label());
+    if svg {
+        Ok(render_svg_bar_chart(&series, &title, 640))
+    } else {
+        Ok(render_smart_bar_chart(&series, &title, &opts))
+    }
+}
+
 fn run_export(args: &[String]) -> AppResult<String> {
-    let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+    let path = Path::new(req(args, 0, "file")?);
+    let table = load_table(path)?;
+    let sheet = Sheet::from_table(&table);
     match req(args, 1, "format")?.to_ascii_lowercase().as_str() {
         "json" => Ok(sheet_to_json(&sheet)),
         "tsv" => Ok(sheet_to_tsv(&sheet)),
-        "html" => Ok(export_html(&sheet, "rusty-csv report")),
+        "html" => {
+            let svg = if args.get(2).map(String::as_str) == Some("--chart") {
+                let lbl = req(args, 3, "label_col")?;
+                let val = req(args, 4, "val_col")?;
+                let opts = ChartOptions::default();
+                let series = aggregate_chart_table(&table, lbl, val, &opts)?;
+                let title = format!("sum({val}) by {lbl}");
+                Some(render_svg_bar_chart(&series, &title, 680))
+            } else {
+                None
+            };
+            Ok(export_html_with_chart(
+                &sheet,
+                "rusty-csv report",
+                svg.as_deref(),
+            ))
+        }
         other => Err(AppError::InvalidInput(format!(
             "unsupported export format '{other}' (use json, tsv, or html)"
         ))),

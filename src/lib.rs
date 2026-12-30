@@ -1,6 +1,8 @@
 pub mod ai;
 pub mod analytics;
 pub mod analytics_ext;
+pub mod chart;
+mod chart_svg;
 pub mod cli;
 mod cli_extra;
 pub mod compute;

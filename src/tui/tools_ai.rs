@@ -68,11 +68,32 @@ impl TuiApp {
 
     pub(crate) fn tool_chart(&mut self, args: &[&str]) {
         let (Some(&lbl), Some(&val)) = (args.first(), args.get(1)) else {
-            "Usage: :chart <label_col> <val_col>".clone_into(&mut self.status);
+            "Usage: :chart <label_col> <val_col> [sum|avg|count|min|max] [top]"
+                .clone_into(&mut self.status);
             return;
         };
-        match crate::analytics_ext::render_bar_chart(&self.sheet, lbl, val, 26) {
-            Ok(chart) => self.show_modal(&format!("Chart: {lbl} vs {val}"), chart),
+        let mut opts = crate::chart::ChartOptions {
+            width: 24,
+            ..crate::chart::ChartOptions::default()
+        };
+        if let Some(&agg_s) = args.get(2) {
+            match crate::chart::ChartAgg::parse(agg_s) {
+                Ok(a) => opts.agg = a,
+                Err(err) => {
+                    self.status = format!("Chart error: {err}");
+                    return;
+                }
+            }
+        }
+        if let Some(top) = args.get(3).and_then(|s| s.parse::<usize>().ok()) {
+            opts.top = top;
+        }
+        match crate::chart::aggregate_chart_sheet(&self.sheet, lbl, val, &opts) {
+            Ok(series) => {
+                let title = format!("Chart: {}({val}) by {lbl}", opts.agg.label());
+                let body = crate::chart::render_smart_bar_chart(&series, &title, &opts);
+                self.show_modal(&title, body);
+            }
             Err(err) => self.status = format!("Chart error: {err}"),
         }
     }
