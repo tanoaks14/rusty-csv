@@ -60,7 +60,10 @@ pub fn infer_column(values: &[String]) -> ColumnType {
     if values.iter().all(|v| v.parse::<i64>().is_ok()) {
         return ColumnType::Int;
     }
-    if values.iter().all(|v| v.parse::<f64>().is_ok()) {
+    if values
+        .iter()
+        .all(|v| v.parse::<f64>().is_ok_and(f64::is_finite))
+    {
         return ColumnType::Float;
     }
     if values
@@ -126,7 +129,9 @@ fn build_column(kind: ColumnType, values: Vec<String>) -> AppResult<ColumnData> 
             for v in values {
                 out.push(
                     v.parse::<f64>()
-                        .map_err(|_| AppError::InvalidInput(format!("csv float field '{v}'")))?,
+                        .ok()
+                        .filter(|n| n.is_finite())
+                        .ok_or_else(|| AppError::InvalidInput(format!("csv float field '{v}'")))?,
                 );
             }
             Ok(ColumnData::Float(out))

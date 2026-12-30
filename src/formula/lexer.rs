@@ -127,8 +127,10 @@ fn lex_number(chars: &mut Peekable<Chars<'_>>) -> AppResult<Token> {
         }
     }
     text.parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite())
         .map(Token::Number)
-        .map_err(|_| AppError::InvalidInput(format!("malformed number '{text}' in formula")))
+        .ok_or_else(|| AppError::InvalidInput(format!("malformed number '{text}' in formula")))
 }
 
 /// Consume a run of ASCII letters. If the letters are immediately followed by
