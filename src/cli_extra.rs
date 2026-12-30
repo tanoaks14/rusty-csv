@@ -37,8 +37,17 @@ pub(crate) fn run_extra(cmd: &str, args: &[String]) -> AppResult<String> {
             Ok(format_diff(&diff_sheets(&old, &new)))
         }
         "profile" => {
-            let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
-            Ok(format_profile(&profile_sheet(&sheet), sheet.nrows()))
+            let path = Path::new(req(args, 0, "file")?);
+            if is_xlsx(path) {
+                let sheet = load_sheet(path)?;
+                Ok(format_profile(&profile_sheet(&sheet), sheet.nrows()))
+            } else {
+                let table = load_table(path)?;
+                Ok(format_profile(
+                    &crate::quality::profile_table(&table),
+                    table.nrows(),
+                ))
+            }
         }
         "recipe" => {
             use std::io::Read as _;
@@ -83,6 +92,41 @@ fn run_goalseek(args: &[String]) -> AppResult<String> {
         "value={:.6} output={:.6} iterations={} converged={}\n",
         res.value, res.output, res.iterations, res.converged
     ))
+}
+
+pub(crate) fn run_stats(path: &Path) -> AppResult<String> {
+    if is_xlsx(path) {
+        let sheet = load_sheet(path)?;
+        Ok(crate::ops::format_summary(
+            &crate::ops::summarize_sheet(&sheet),
+            sheet.nrows(),
+        ))
+    } else {
+        let table = load_table(path)?;
+        Ok(crate::ops::format_summary(
+            &crate::table_ops::summarize_table(&table),
+            table.nrows(),
+        ))
+    }
+}
+
+pub(crate) fn run_filter_fast(
+    path: &Path,
+    col: &str,
+    op: crate::ops::FilterOp,
+    val: &str,
+) -> AppResult<Sheet> {
+    if is_xlsx(path) {
+        crate::ops::filter_sheet(&load_sheet(path)?, col, op, val)
+    } else {
+        crate::table_ops::filter_table(&load_table(path)?, col, op, val)
+    }
+}
+
+fn is_xlsx(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
 }
 
 /// Evaluate a formula against `path`, using the columnar `compute::agg`

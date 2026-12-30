@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use crate::domain::address::index_to_col;
 use crate::domain::formula::Value;
 use crate::domain::sheet::Sheet;
+use crate::domain::table::{ColumnData, Table};
 use crate::formula::{eval_sheet_all, format_value};
 
 /// Quality metrics computed for a single column.
@@ -19,6 +20,85 @@ pub struct ColumnProfile {
     pub duplicate_count: usize,
     pub outlier_indices: Vec<usize>,
     pub has_type_drift: bool,
+}
+
+/// Profile every column of a columnar [`Table`] without materializing a `Sheet`.
+pub fn profile_table(table: &Table) -> Vec<ColumnProfile> {
+    let schema_cols = table.schema().columns();
+    table
+        .columns()
+        .iter()
+        .enumerate()
+        .map(|(c, col)| profile_table_col(c, &schema_cols[c].name, col))
+        .collect()
+}
+
+fn profile_table_col(col_idx: usize, name: &str, col: &ColumnData) -> ColumnProfile {
+    let (empty_count, distinct_count, outlier_indices) = match col {
+        ColumnData::Int(vals) => profile_ints(vals),
+        ColumnData::Float(vals) => profile_floats(vals),
+        ColumnData::Text(vals) => profile_texts(vals),
+        ColumnData::Bool(vals) => (
+            0,
+            vals.iter().copied().collect::<HashSet<_>>().len(),
+            Vec::new(),
+        ),
+        ColumnData::Date(vals) => (
+            0,
+            vals.iter().copied().collect::<HashSet<_>>().len(),
+            Vec::new(),
+        ),
+    };
+    let non_empty = col.len().saturating_sub(empty_count);
+    ColumnProfile {
+        letter: index_to_col(col_idx),
+        name: name.to_owned(),
+        empty_count,
+        distinct_count,
+        duplicate_count: non_empty.saturating_sub(distinct_count),
+        outlier_indices,
+        has_type_drift: false,
+    }
+}
+
+fn profile_ints(vals: &[i64]) -> (usize, usize, Vec<usize>) {
+    let mut seen = HashSet::new();
+    let mut indexed = Vec::with_capacity(vals.len());
+    for (r, &v) in vals.iter().enumerate() {
+        seen.insert(v);
+        // ALLOW: spreadsheet Value::Number is f64.
+        #[allow(clippy::cast_precision_loss)]
+        indexed.push((r, v as f64));
+    }
+    (0, seen.len(), iqr_outliers(&indexed))
+}
+
+fn profile_floats(vals: &[f64]) -> (usize, usize, Vec<usize>) {
+    let mut seen = HashSet::new();
+    let mut indexed = Vec::with_capacity(vals.len());
+    let mut empties = 0usize;
+    for (r, &v) in vals.iter().enumerate() {
+        if v.is_finite() {
+            seen.insert(v.to_bits());
+            indexed.push((r, v));
+        } else {
+            empties += 1;
+        }
+    }
+    (empties, seen.len(), iqr_outliers(&indexed))
+}
+
+fn profile_texts(vals: &[String]) -> (usize, usize, Vec<usize>) {
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut empties = 0usize;
+    for s in vals {
+        if s.trim().is_empty() {
+            empties += 1;
+        } else {
+            seen.insert(s.as_str());
+        }
+    }
+    (empties, seen.len(), Vec::new())
 }
 
 /// Profile every column of `sheet` without mutating it.

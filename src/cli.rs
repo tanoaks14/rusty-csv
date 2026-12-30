@@ -5,9 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::domain::sheet::Sheet;
 use crate::error::{AppError, AppResult};
 use crate::grid::{GridView, render_grid};
-use crate::ops::{
-    FilterOp, filter_sheet, format_summary, load_sheet, save_sheet, sort_sheet, summarize_sheet,
-};
+use crate::ops::{FilterOp, load_sheet, save_sheet, sort_sheet};
 
 /// Parsed CLI command.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,10 +135,7 @@ pub fn run_command(cmd: &Command) -> AppResult<String> {
     match cmd {
         Command::Help => Ok(help_text().to_owned()),
         Command::View { path, view } => Ok(render_grid(&load_sheet(path)?, view)),
-        Command::Stats { path } => {
-            let sheet = load_sheet(path)?;
-            Ok(format_summary(&summarize_sheet(&sheet), sheet.nrows()))
-        }
+        Command::Stats { path } => crate::cli_extra::run_stats(path),
         Command::Eval { path, formula } => crate::cli_extra::run_eval(path, formula),
         Command::Convert { input, output } => {
             let sheet = load_sheet(input)?;
@@ -166,7 +161,7 @@ fn run_transform(cmd: &Command) -> AppResult<String> {
             value,
             out,
         } => {
-            let filtered = filter_sheet(&load_sheet(path)?, col, *op, value)?;
+            let filtered = crate::cli_extra::run_filter_fast(path, col, *op, value)?;
             finish_sheet_output(&filtered, out.as_deref())
         }
         Command::Sort {

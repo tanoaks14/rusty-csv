@@ -21,6 +21,7 @@ pub mod recipe;
 pub mod shell;
 pub mod solver;
 pub mod storage;
+pub mod table_ops;
 pub mod tui;
 
 pub use config::Config;
