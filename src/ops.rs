@@ -77,8 +77,11 @@ pub fn load_table(path: &Path) -> AppResult<Table> {
     }
 }
 
-/// Load a CSV or RCF file into an editable [`Sheet`].
+/// Load a CSV, RCF, or stored-ZIP XLSX file into an editable [`Sheet`].
 pub fn load_sheet(path: &Path) -> AppResult<Sheet> {
+    if is_ext(path, "xlsx") {
+        return crate::storage::xlsx_read::read_xlsx_sheet(path);
+    }
     Ok(Sheet::from_table(&load_table(path)?))
 }
 
@@ -182,33 +185,17 @@ pub fn format_summary(summaries: &[ColumnSummary], nrows: usize) -> String {
     let mut out = format!("Rows: {nrows} | Columns: {}\n", summaries.len());
     out.push_str("Col  Name                 Type    NonEmpty  Sum            Min            Max\n");
     for s in summaries {
-        let sum = s.sum.map_or_else(
-            || "-".to_owned(),
-            |v| {
-                format!("{v:.4}")
-                    .trim_end_matches('0')
-                    .trim_end_matches('.')
-                    .to_owned()
-            },
-        );
-        let min = s.min.map_or_else(
-            || "-".to_owned(),
-            |v| {
-                format!("{v:.4}")
-                    .trim_end_matches('0')
-                    .trim_end_matches('.')
-                    .to_owned()
-            },
-        );
-        let max = s.max.map_or_else(
-            || "-".to_owned(),
-            |v| {
-                format!("{v:.4}")
-                    .trim_end_matches('0')
-                    .trim_end_matches('.')
-                    .to_owned()
-            },
-        );
+        let fmt_opt = |opt: Option<f64>| {
+            opt.map_or_else(
+                || "-".to_owned(),
+                |v| {
+                    format!("{v:.4}")
+                        .trim_end_matches('0')
+                        .trim_end_matches('.')
+                        .to_owned()
+                },
+            )
+        };
         let _ = writeln!(
             out,
             "{:<4} {:<20} {:<7} {:<9} {:<14} {:<14} {}",
@@ -216,18 +203,22 @@ pub fn format_summary(summaries: &[ColumnSummary], nrows: usize) -> String {
             s.name.chars().take(20).collect::<String>(),
             s.kind,
             s.non_empty,
-            sum,
-            min,
-            max
+            fmt_opt(s.sum),
+            fmt_opt(s.min),
+            fmt_opt(s.max)
         );
     }
     out
 }
 
 fn is_rcf(path: &Path) -> bool {
+    is_ext(path, "rcf")
+}
+
+fn is_ext(path: &Path, want: &str) -> bool {
     path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("rcf"))
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case(want))
 }
 
 fn column_from_strings(kind: ColumnType, raw: Vec<String>) -> AppResult<ColumnData> {
