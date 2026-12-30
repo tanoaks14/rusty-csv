@@ -239,7 +239,7 @@ fn build_stored_zip(entries: &[(String, Vec<u8>)]) -> AppResult<Vec<u8>> {
         central.extend_from_slice(&data_len.to_le_bytes());
         central.extend_from_slice(&data_len.to_le_bytes());
         central.extend_from_slice(&name_len.to_le_bytes());
-        central.extend_from_slice(&[0_u8; 12]); // extra/comment/disk/attrs
+        central.extend_from_slice(&[0_u8; 8]); // extra/comment/disk/int_attrs
         central.extend_from_slice(&0_u32.to_le_bytes()); // ext attrs
         central.extend_from_slice(&offset.to_le_bytes());
         central.extend_from_slice(name_b);

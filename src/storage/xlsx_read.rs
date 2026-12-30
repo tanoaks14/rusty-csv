@@ -1,10 +1,7 @@
-//! Zero-dependency OOXML `.xlsx` reader for stored ZIP archives (method 0).
-//!
-//! Round-trips with [`crate::storage::xlsx`] and supports inline strings
-//! (`t="inlineStr"`), shared strings (`xl/sharedStrings.xml`, `t="s"`), numbers,
-//! booleans (`t="b"`), cached string formulas (`t="str"`), and `<f>` formulas.
+//! Zero-dependency-XML OOXML `.xlsx` reader supporting stored (method 0) and
+//! DEFLATE (method 8) ZIP archives via `miniz_oxide`, including multi-sheet
+//! workbooks, shared strings, inline strings, numbers, booleans, and formulas.
 
-use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufReader, Read};
 use std::path::Path;
@@ -12,75 +9,92 @@ use std::path::Path;
 use crate::domain::address::col_to_index;
 use crate::domain::formula::Value;
 use crate::domain::sheet::{CellEntry, Sheet};
+use crate::domain::workbook::Workbook;
 use crate::error::{AppError, AppResult};
+use crate::storage::zip_read::extract_zip;
 
 const MAX_XLSX_BYTES: u64 = 64 * 1024 * 1024;
-const LOCAL_SIG: [u8; 4] = [0x50, 0x4b, 0x03, 0x04];
 
-/// Read the first worksheet of a stored-ZIP `.xlsx` file into a [`Sheet`].
+/// Read the first worksheet of an `.xlsx` file (stored or DEFLATE) into a [`Sheet`].
 pub fn read_xlsx_sheet(path: impl AsRef<Path>) -> AppResult<Sheet> {
-    let meta = fs::metadata(path.as_ref())?;
+    let bytes = read_capped(path.as_ref())?;
+    read_xlsx_bytes(&bytes)
+}
+
+/// Read all worksheets of an `.xlsx` file into a multi-sheet [`Workbook`].
+pub fn read_xlsx_workbook(path: impl AsRef<Path>) -> AppResult<Workbook> {
+    let bytes = read_capped(path.as_ref())?;
+    read_xlsx_workbook_bytes(&bytes)
+}
+
+/// Parse the first worksheet from raw `.xlsx` bytes.
+pub fn read_xlsx_bytes(bytes: &[u8]) -> AppResult<Sheet> {
+    let wb = read_xlsx_workbook_bytes(bytes)?;
+    Ok(wb.active().clone())
+}
+
+/// Parse all worksheets from raw `.xlsx` bytes into a [`Workbook`].
+pub fn read_xlsx_workbook_bytes(bytes: &[u8]) -> AppResult<Workbook> {
+    let entries = extract_zip(bytes)?;
+    let shared = entries
+        .get("xl/sharedStrings.xml")
+        .map(|b| parse_shared_strings(std::str::from_utf8(b).unwrap_or("")))
+        .unwrap_or_default();
+    let names = entries
+        .get("xl/workbook.xml")
+        .map(|b| parse_sheet_names(std::str::from_utf8(b).unwrap_or("")))
+        .unwrap_or_default();
+
+    let mut wb: Option<Workbook> = None;
+    for idx in 1..=64_usize {
+        let key = format!("xl/worksheets/sheet{idx}.xml");
+        let Some(sheet_bytes) = entries.get(&key) else {
+            break;
+        };
+        let xml = std::str::from_utf8(sheet_bytes)
+            .map_err(|_| AppError::Storage("worksheet XML is not valid UTF-8".to_owned()))?;
+        let name = names
+            .get(idx - 1)
+            .cloned()
+            .unwrap_or_else(|| format!("Sheet{idx}"));
+        let sheet = parse_worksheet(xml, &shared);
+        if let Some(existing) = wb.as_mut() {
+            let _ = existing.add_sheet(&name, sheet);
+        } else {
+            wb = Some(Workbook::new(name, sheet));
+        }
+    }
+    wb.ok_or_else(|| AppError::Storage("missing xl/worksheets/sheet1.xml".to_owned()))
+}
+
+fn read_capped(path: &Path) -> AppResult<Vec<u8>> {
+    let meta = fs::metadata(path)?;
     if meta.len() > MAX_XLSX_BYTES {
         return Err(AppError::InvalidInput(format!(
             "xlsx file is {} bytes (exceeds {MAX_XLSX_BYTES}-byte limit)",
             meta.len()
         )));
     }
-    let mut reader = BufReader::new(File::open(path.as_ref())?).take(MAX_XLSX_BYTES + 1);
+    let mut reader = BufReader::new(File::open(path)?).take(MAX_XLSX_BYTES + 1);
     let mut bytes = Vec::new();
     reader.read_to_end(&mut bytes)?;
-    read_xlsx_bytes(&bytes)
+    Ok(bytes)
 }
 
-/// Parse the first worksheet from raw stored-ZIP `.xlsx` bytes.
-pub fn read_xlsx_bytes(bytes: &[u8]) -> AppResult<Sheet> {
-    let entries = extract_stored_zip(bytes)?;
-    let shared = entries
-        .get("xl/sharedStrings.xml")
-        .map(|b| parse_shared_strings(std::str::from_utf8(b).unwrap_or("")))
-        .unwrap_or_default();
-    let sheet_bytes = entries
-        .get("xl/worksheets/sheet1.xml")
-        .ok_or_else(|| AppError::Storage("missing xl/worksheets/sheet1.xml".to_owned()))?;
-    let xml = std::str::from_utf8(sheet_bytes)
-        .map_err(|_| AppError::Storage("worksheet XML is not valid UTF-8".to_owned()))?;
-    Ok(parse_worksheet(xml, &shared))
-}
-
-fn extract_stored_zip(data: &[u8]) -> AppResult<HashMap<String, Vec<u8>>> {
-    let mut files = HashMap::new();
-    let mut pos = 0_usize;
-    while pos + 30 <= data.len() {
-        if data[pos..pos + 4] != LOCAL_SIG {
+fn parse_sheet_names(xml: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = xml;
+    while let Some(pos) = rest.find("<sheet ") {
+        let after = &rest[pos + 7..];
+        let Some(gt) = after.find('>') else {
             break;
+        };
+        if let Some(name) = attr_value(&after[..gt], "name") {
+            out.push(xml_unescape(name));
         }
-        let method = read_u16_le(data, pos + 8)?;
-        let comp_size = usize::try_from(read_u32_le(data, pos + 18)?)
-            .map_err(|_| AppError::Storage("zip entry size overflow".to_owned()))?;
-        let name_len = usize::from(read_u16_le(data, pos + 26)?);
-        let extra_len = usize::from(read_u16_le(data, pos + 28)?);
-        let name_start = pos + 30;
-        let data_start = name_start + name_len + extra_len;
-        let data_end = data_start
-            .checked_add(comp_size)
-            .ok_or_else(|| AppError::Storage("zip entry bounds overflow".to_owned()))?;
-        if data_end > data.len() {
-            return Err(AppError::Storage("truncated zip entry".to_owned()));
-        }
-        if method != 0 {
-            return Err(AppError::InvalidInput(format!(
-                "unsupported ZIP compression method {method} (only stored method 0 is supported without zlib)"
-            )));
-        }
-        let name = std::str::from_utf8(&data[name_start..name_start + name_len])
-            .map_err(|_| AppError::Storage("zip entry name is not valid UTF-8".to_owned()))?;
-        files.insert(name.to_owned(), data[data_start..data_end].to_vec());
-        pos = data_end;
+        rest = &after[gt + 1..];
     }
-    if files.is_empty() {
-        return Err(AppError::Storage("no ZIP local entries found".to_owned()));
-    }
-    Ok(files)
+    out
 }
 
 fn parse_shared_strings(xml: &str) -> Vec<String> {
@@ -94,9 +108,9 @@ fn parse_shared_strings(xml: &str) -> Vec<String> {
         let block = &after[..si_end];
         let mut combined = String::new();
         let mut inner = block;
-        while let Some(t_body) = between_tag(inner, "t") {
-            combined.push_str(&xml_unescape(t_body.0));
-            inner = t_body.1;
+        while let Some((t_body, tail)) = between_tag(inner, "t") {
+            combined.push_str(&xml_unescape(t_body));
+            inner = tail;
         }
         out.push(combined);
         rest = &after[si_end + 5..];
@@ -113,8 +127,7 @@ fn parse_worksheet(xml: &str, shared: &[String]) -> Sheet {
         let Some(row_end) = after.find("</row>") else {
             break;
         };
-        let block = &after[..row_end];
-        let cells = parse_row_cells(block, shared);
+        let cells = parse_row_cells(&after[..row_end], shared);
         for &(c, _) in &cells {
             max_col = max_col.max(c + 1);
         }
@@ -136,7 +149,8 @@ fn parse_worksheet(xml: &str, shared: &[String]) -> Sheet {
     }
     let mut rows = Vec::with_capacity(row_map.len());
     for cells in row_map {
-        let mut row = vec![CellEntry::Empty; max_col];
+        let mut row = Vec::with_capacity(max_col);
+        row.resize(max_col, CellEntry::Empty);
         for (c, entry) in cells {
             if c < max_col {
                 row[c] = entry;
@@ -170,10 +184,8 @@ fn parse_row_cells(row_xml: &str, shared: &[String]) -> Vec<(usize, CellEntry)> 
         let Some(end_c) = body_after.find("</c>") else {
             break;
         };
-        let body = &body_after[..end_c];
         let cell_type = attr_value(attrs, "t").unwrap_or("");
-        let entry = decode_cell(cell_type, body, shared);
-        out.push((col, entry));
+        out.push((col, decode_cell(cell_type, &body_after[..end_c], shared)));
         rest = &body_after[end_c + 4..];
     }
     out
@@ -239,23 +251,9 @@ fn xml_unescape(input: &str) -> String {
         .replace("&amp;", "&")
 }
 
-fn read_u16_le(data: &[u8], off: usize) -> AppResult<u16> {
-    let slice = data
-        .get(off..off + 2)
-        .ok_or_else(|| AppError::Storage("unexpected EOF reading u16".to_owned()))?;
-    Ok(u16::from_le_bytes([slice[0], slice[1]]))
-}
-
-fn read_u32_le(data: &[u8], off: usize) -> AppResult<u32> {
-    let slice = data
-        .get(off..off + 4)
-        .ok_or_else(|| AppError::Storage("unexpected EOF reading u32".to_owned()))?;
-    Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::read_xlsx_bytes;
+    use super::{read_xlsx_bytes, read_xlsx_workbook_bytes};
     use crate::domain::formula::Value;
     use crate::domain::sheet::Sheet;
     use crate::domain::workbook::Workbook;
@@ -264,14 +262,22 @@ mod tests {
     use crate::storage::xlsx::build_workbook_xlsx_bytes;
 
     #[test]
-    fn round_trips_sheet_through_xlsx_writer_and_reader() -> AppResult<()> {
-        let mut s = Sheet::new(vec!["item".to_owned(), "qty".to_owned()], vec![]);
-        s.set_input("A1", "Alpha & Beta")?;
-        s.set_input("B1", "42")?;
-        s.set_input("A2", "Gamma")?;
-        s.set_input("B2", "=B1*2")?;
-        let wb = Workbook::new("Data".to_owned(), s);
+    fn round_trips_multisheet_xlsx_and_formulas() -> AppResult<()> {
+        let mut s1 = Sheet::new(vec!["item".to_owned(), "qty".to_owned()], vec![]);
+        s1.set_input("A1", "Alpha & Beta")?;
+        s1.set_input("B1", "42")?;
+        s1.set_input("A2", "Gamma")?;
+        s1.set_input("B2", "=B1*2")?;
+        let mut s2 = Sheet::new(vec!["note".to_owned()], vec![]);
+        s2.set_input("A1", "Second")?;
+        let mut wb = Workbook::new("Data".to_owned(), s1);
+        wb.add_sheet("Notes", s2)?;
+
         let bytes = build_workbook_xlsx_bytes(&wb)?;
+        let back_wb = read_xlsx_workbook_bytes(&bytes)?;
+        assert_eq!(back_wb.len(), 2);
+        assert_eq!(back_wb.sheets()[1].0, "Notes");
+
         let back = read_xlsx_bytes(&bytes)?;
         assert_eq!(back.headers(), &["item", "qty"]);
         let vals = eval_sheet_all(&back);
