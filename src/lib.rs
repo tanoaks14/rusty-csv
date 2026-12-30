@@ -11,6 +11,7 @@ pub mod formula;
 pub mod grid;
 pub mod ops;
 pub mod quality;
+pub mod recipe;
 pub mod shell;
 pub mod storage;
 pub mod tui;

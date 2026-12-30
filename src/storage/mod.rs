@@ -14,6 +14,7 @@ pub mod codec;
 pub mod csv;
 pub mod query;
 pub mod reader;
+pub mod stream_csv;
 pub mod wal;
 pub mod writer;
 
