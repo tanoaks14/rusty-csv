@@ -5,6 +5,8 @@
 
 pub mod address;
 pub mod cell;
+pub mod cond_fmt;
+pub mod data_ops;
 pub mod formula;
 pub mod predicate;
 pub mod schema;
