@@ -210,7 +210,22 @@ impl TuiApp {
             Action::InputEnd => self.input.end(),
             Action::Char(c) => self.input.insert_char(*c),
             Action::Paste(text) => self.input.insert_str(text),
+            Action::Tab(_) if self.mode == Mode::Command => {
+                if let Some(c) = crate::tui::cmd_complete::complete_command(
+                    &self.input.text,
+                    self.sheet.headers(),
+                ) {
+                    self.input.set(c);
+                }
+            }
             Action::Tab(dc) if self.mode == Mode::Edit => {
+                if let Some(c) = crate::tui::cmd_complete::complete_formula_input(
+                    &self.input.text,
+                    self.sheet.headers(),
+                ) {
+                    self.input.set(c);
+                    return;
+                }
                 let text = self.input.take();
                 self.mode = Mode::Normal;
                 self.commit_edit(&text);
