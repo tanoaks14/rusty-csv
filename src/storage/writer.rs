@@ -10,9 +10,8 @@ use crate::error::{AppError, AppResult};
 use crate::storage::codec;
 use crate::storage::{CHUNK_SIZE, MAGIC, VERSION};
 
-/// Write `table` to `path` as an RCF v1 file.
-///
-/// v1 is a plain create+write; WAL and atomic rename arrive in a later slice.
+/// Write `table` to `path` as an RCF v1 file using a sibling temporary file,
+/// `sync_all()`, and atomic rename so interrupted writes never corrupt `path`.
 ///
 /// # Examples
 ///
@@ -24,21 +23,51 @@ use crate::storage::{CHUNK_SIZE, MAGIC, VERSION};
 /// # fn main() -> Result<(), rusty_csv::AppError> {
 /// let schema = Schema::new(vec![ColumnDef { name: "n".into(), kind: ColumnType::Int }])?;
 /// let table = Table::new(schema, vec![ColumnData::Int(vec![1, 2, 3])])?;
-/// let path = std::env::temp_dir().join("rusty-csv-writer-doctest.rcf");
+/// let path = std::env::temp_dir().join(format!("rusty-csv-doc-{}.rcf", std::process::id()));
 /// writer::write_table(&path, &table)?;
 /// let back = rusty_csv::storage::reader::read_table(&path)?;
-/// // Best-effort cleanup; removing a missing temp file is harmless.
 /// let _ = std::fs::remove_file(&path);
 /// assert_eq!(back, table);
 /// # Ok(())
 /// # }
 /// ```
 pub fn write_table(path: impl AsRef<Path>, table: &Table) -> AppResult<()> {
-    let file = File::create(path)?;
+    let dest = path.as_ref();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let file_name = dest
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("table.rcf");
+    let tmp_name = format!(".{file_name}.{}.{nanos}.tmp", std::process::id());
+    let tmp_path = dest
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map_or_else(
+            || std::path::PathBuf::from(&tmp_name),
+            |p| p.join(&tmp_name),
+        );
+
+    let guard = TempCleanup(tmp_path.clone());
+    let file = File::create(&guard.0)?;
     let mut w = BufWriter::new(file);
     write_table_to(&mut w, table)?;
     w.flush()?;
+    w.into_inner()
+        .map_err(|e| AppError::Storage(format!("flush error: {e}")))?
+        .sync_all()?;
+    std::fs::rename(&guard.0, dest)?;
+    std::mem::forget(guard);
     Ok(())
+}
+
+struct TempCleanup(std::path::PathBuf);
+
+impl Drop for TempCleanup {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 /// Write `table` as RCF v1 bytes into any [`Write`] sink — a file, an in-memory
