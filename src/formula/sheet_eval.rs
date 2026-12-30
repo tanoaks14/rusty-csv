@@ -109,6 +109,7 @@ pub fn format_value(value: &Value) -> String {
         Value::Error(FormulaError::ValueError) => "#VALUE!".to_owned(),
         Value::Error(FormulaError::RefError) => "#REF!".to_owned(),
         Value::Error(FormulaError::NameError) => "#NAME?".to_owned(),
+        Value::Error(FormulaError::NotAvailable) => "#N/A".to_owned(),
     }
 }
 

@@ -108,6 +108,8 @@ pub enum FormulaError {
     RefError,
     /// Unknown function name — Excel's `#NAME?`.
     NameError,
+    /// Lookup value not found — Excel's `#N/A`.
+    NotAvailable,
 }
 
 /// The typed result of evaluating a formula.

@@ -10,6 +10,7 @@ mod cond_agg;
 mod evaluator;
 mod function;
 mod lexer;
+mod lookup;
 mod parser;
 pub mod resolver;
 mod sheet_eval;
