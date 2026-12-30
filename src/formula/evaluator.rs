@@ -6,7 +6,9 @@
 use std::cmp::Ordering;
 
 use crate::domain::formula::{BinaryOp, CellRef, ComparisonOp, Expr, FormulaError, Value};
+use crate::formula::cond_agg;
 use crate::formula::function;
+use crate::formula::lookup;
 use crate::formula::resolver::{NoResolver, Resolver};
 
 /// Evaluate `expr` with no cell-resolution context (every cell is `#REF!`).
@@ -55,6 +57,12 @@ fn eval_call(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Value {
         "IF" => return eval_if(args, resolver),
         "IFERROR" => return eval_iferror(args, resolver),
         _ => {}
+    }
+    if let Some(value) = cond_agg::try_eval(name, args, resolver) {
+        return value;
+    }
+    if let Some(value) = lookup::try_eval(name, args, resolver) {
+        return value;
     }
     let mut values = Vec::new();
     for arg in args {
