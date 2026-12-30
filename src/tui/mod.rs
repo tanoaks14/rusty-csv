@@ -5,6 +5,7 @@
 //! idle-0%-CPU redraw (redraws only on input or resize).
 
 mod chrome;
+mod cmd_complete;
 mod commands;
 mod nav;
 mod render;

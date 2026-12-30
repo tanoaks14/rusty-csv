@@ -72,17 +72,14 @@ pub(crate) fn draw_status_bar(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
 
 fn status_text(app: &TuiApp) -> String {
     match app.mode {
-        Mode::Command => {
-            let (before, after) = app.input.split_at_cursor();
-            format!(":{before}▌{after}")
-        }
+        Mode::Command => command_status_text(app),
         Mode::Search => {
             let (before, after) = app.input.split_at_cursor();
-            format!("/{before}▌{after}")
+            format!(" [SEARCH] /{before}▌{after}")
         }
         Mode::Edit => edit_status_text(app),
-        Mode::Help | Mode::Stats | Mode::Info => " ESC / ENTER / Click close ".to_owned(),
-        Mode::CleanReview => " y apply | n skip | a apply all | q/Esc close ".to_owned(),
+        Mode::Help | Mode::Stats | Mode::Info => " [MODAL] ESC / ENTER / Click close ".to_owned(),
+        Mode::CleanReview => " [REVIEW] y apply | n skip | a apply all | q/Esc close ".to_owned(),
         Mode::Normal => normal_status_text(app),
     }
 }
@@ -92,12 +89,25 @@ fn edit_status_text(app: &TuiApp) -> String {
         let hints = crate::formula::suggest_completions(&app.input.text, app.sheet.headers());
         if !hints.is_empty() {
             return format!(
-                " [{}]  |  ENTER save+down | TAB save+right | ESC cancel ",
-                hints.join(" ")
+                " [EDIT] Tab: {}  |  ENTER save | ESC cancel ",
+                hints.join("  ")
             );
         }
     }
-    " ENTER save+down | TAB save+right | ←/→ cursor | ESC cancel ".to_owned()
+    " [EDIT] ENTER save+down | TAB save+right | ←/→ cursor | ESC cancel ".to_owned()
+}
+
+fn command_status_text(app: &TuiApp) -> String {
+    let (before, after) = app.input.split_at_cursor();
+    let hints = crate::tui::cmd_complete::command_hints(&app.input.text, app.sheet.headers());
+    let items = crate::tui::cmd_complete::format_col_hint(app.sheet.headers(), &app.input.text);
+    let list = if items.is_empty() {
+        String::new()
+    } else {
+        format!("  [Tab: {}]", items.join("  "))
+    };
+    let usage = hints.usage.map_or_else(String::new, |u| format!("  ({u})"));
+    format!(" [CMD] :{before}▌{after}{list}{usage}")
 }
 
 fn normal_status_text(app: &TuiApp) -> String {
@@ -121,7 +131,11 @@ fn normal_status_text(app: &TuiApp) -> String {
             }
         })
         .unwrap_or_default();
-    format!(" {pos} | {}{sel_info} | {} ", app.active_ref(), app.status)
+    format!(
+        " [NORMAL] {pos} | {}{sel_info} | {} ",
+        app.active_ref(),
+        app.status
+    )
 }
 
 pub(crate) fn draw_modal(frame: &mut Frame<'_>, area: Rect, title: &str, body: &str) {
@@ -168,7 +182,7 @@ pub(crate) fn cell_style(
         (Some(FormatTag::Green), _, _) => Color::Rgb(26, 66, 44),
         (Some(FormatTag::Red), _, _) => Color::Rgb(84, 30, 34),
         (Some(FormatTag::Yellow), _, _) => Color::Rgb(80, 66, 22),
-        (Some(FormatTag::Blue), _, _) => Color::Rgb(28, 52, 92),
+        (Some(FormatTag::Blue), _, _) => Color::Rgb(34, 62, 108),
         (None, true, _) => Color::Rgb(28, 56, 76),
         (None, false, true) => Color::Rgb(30, 62, 46),
         (None, false, false) => base_bg,

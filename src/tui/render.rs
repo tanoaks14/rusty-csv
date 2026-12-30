@@ -206,6 +206,7 @@ fn draw_cell(
     let val = spilled.or_else(|| app.eval_cache.get(row_idx).and_then(|r| r.get(col_idx)));
     let is_formula = matches!(app.sheet.get(col_idx, row_idx), Some(CellEntry::Formula(_)));
     let is_cursor = row_idx == app.viewport.cursor_row && col_idx == app.viewport.cursor_col;
+    let on_crosshair = row_idx == app.viewport.cursor_row || col_idx == app.viewport.cursor_col;
     let in_sel = app
         .meta
         .extras
@@ -228,7 +229,10 @@ fn draw_cell(
     };
     let is_pred = preds.contains(&(col_idx, row_idx));
     let is_dep = deps.contains(&(col_idx, row_idx));
-    let style = cell_style(val, is_formula, is_cursor, (row_idx, tint, is_pred, is_dep));
+    let mut style = cell_style(val, is_formula, is_cursor, (row_idx, tint, is_pred, is_dep));
+    if !is_cursor && !in_sel && tint.is_none() && !is_pred && !is_dep && on_crosshair {
+        style = style.bg(Color::Rgb(32, 38, 54));
+    }
     let inner = usize::from(w).saturating_sub(2);
     buf.set_string(
         x,
