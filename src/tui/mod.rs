@@ -67,6 +67,7 @@ impl Drop for TerminalGuard {
 pub fn run_tui(path: &Path) -> AppResult<()> {
     let sheet = load_sheet(path)?;
     let mut app = TuiApp::new(sheet, path.to_path_buf());
+    app.meta.extras.wal_path = Some(path.with_extension("rcf.wal"));
     let _guard = TerminalGuard::enter()?;
     let backend = CrosstermBackend::new(io::stdout());
     let mut terminal = Terminal::new(backend)

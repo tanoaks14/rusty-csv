@@ -4,5 +4,6 @@
 /.env
 /.env.*
 *.log
+*.wal
 .pi-notes.md
 .pi-arch.md
