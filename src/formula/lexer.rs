@@ -30,6 +30,8 @@ pub(crate) enum Token {
     /// An identifier that is not `TRUE`/`FALSE` or a cell reference — a
     /// function-name candidate, held as its raw source text (e.g. `"SUM"`).
     Ident(String),
+    /// A string literal (e.g. `"hello"`), held without the surrounding quotes.
+    String(String),
 }
 
 /// Split `src` into tokens, skipping whitespace.
@@ -47,6 +49,7 @@ pub(crate) fn lex(src: &str) -> AppResult<Vec<Token>> {
         match c {
             '0'..='9' | '.' => tokens.push(lex_number(&mut chars)?),
             'a'..='z' | 'A'..='Z' => tokens.push(lex_ident(&mut chars)),
+            '"' => tokens.push(lex_string(&mut chars)?),
             '<' | '>' => tokens.push(lex_relational(&mut chars)?),
             _ => {
                 let tok = op_token(c).ok_or_else(|| {
@@ -161,6 +164,27 @@ fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> Token {
     } else {
         Token::Ident(text)
     }
+}
+
+/// Consume a string literal starting at the opening `"` (already peeked). The
+/// closing `"` terminates the string. There is no escape mechanism yet, so a
+/// literal `"` embedded inside the string is not supported; an unterminated
+/// string is an [`AppError::InvalidInput`].
+fn lex_string(chars: &mut Peekable<Chars<'_>>) -> AppResult<Token> {
+    chars.next(); // opening quote
+    let mut text = String::new();
+    loop {
+        match chars.next() {
+            Some('"') => break,
+            Some(c) => text.push(c),
+            None => {
+                return Err(AppError::InvalidInput(
+                    "unterminated string literal in formula".to_owned(),
+                ));
+            }
+        }
+    }
+    Ok(Token::String(text))
 }
 
 #[cfg(test)]
@@ -283,6 +307,23 @@ mod tests {
             ]
         );
         Ok(())
+    }
+
+    #[test]
+    fn lexes_string_literal() -> AppResult<()> {
+        assert_eq!(lex("\"hello\"")?, vec![Token::String("hello".to_owned())]);
+        Ok(())
+    }
+
+    #[test]
+    fn lexes_empty_string_literal() -> AppResult<()> {
+        assert_eq!(lex("\"\"")?, vec![Token::String(String::new())]);
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_unterminated_string() {
+        assert!(lex("\"abc").is_err());
     }
 
     #[test]

@@ -7,7 +7,7 @@
 //! add     := term (('+' | '-') term)*
 //! term    := factor (('*' | '/') factor)*
 //! factor  := '-' factor | primary
-//! primary := NUMBER | TRUE | FALSE | range | call | '(' cmp ')'
+//! primary := STRING | NUMBER | TRUE | FALSE | range | call | '(' cmp ')'
 //! range   := cellref ':' cellref
 //! call    := IDENT '(' [cmp (',' cmp)*] ')'
 //! cellref := LETTERS DIGITS
@@ -126,6 +126,7 @@ impl<'a> Parser<'a> {
             Token::Number(n) => Ok(Expr::Number(*n)),
             Token::True => Ok(Expr::Bool(true)),
             Token::False => Ok(Expr::Bool(false)),
+            Token::String(text) => Ok(Expr::Text(text.clone())),
             Token::CellRef(text) => self.parse_cell_or_range(text),
             Token::Ident(name) => {
                 if !matches!(self.peek(), Some(Token::LParen)) {
@@ -143,7 +144,8 @@ impl<'a> Parser<'a> {
                 }
             }
             _ => Err(AppError::InvalidInput(
-                "expected a number, '(', TRUE, FALSE or a function name in formula".to_owned(),
+                "expected a number, string, '(', TRUE, FALSE or a function name in formula"
+                    .to_owned(),
             )),
         }
     }
@@ -437,6 +439,24 @@ mod tests {
             Expr::Call {
                 name: "SUM".to_owned(),
                 args: vec![Expr::Number(1.0)],
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn parses_string_literal() -> AppResult<()> {
+        assert_eq!(ast("\"hello\"")?, Expr::Text("hello".to_owned()));
+        Ok(())
+    }
+
+    #[test]
+    fn parses_concat_of_string_literals() -> AppResult<()> {
+        assert_eq!(
+            ast("CONCAT(\"a\", \"b\")")?,
+            Expr::Call {
+                name: "CONCAT".to_owned(),
+                args: vec![Expr::Text("a".to_owned()), Expr::Text("b".to_owned())],
             }
         );
         Ok(())

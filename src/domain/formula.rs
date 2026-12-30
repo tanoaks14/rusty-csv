@@ -72,6 +72,8 @@ pub enum Expr {
     Number(f64),
     /// A boolean literal (`TRUE` / `FALSE`).
     Bool(bool),
+    /// A string literal (e.g. `"hello"`).
+    Text(String),
     /// Unary minus applied to a sub-expression.
     Negate(Box<Expr>),
     /// A binary operation over two sub-expressions.
@@ -110,12 +112,15 @@ pub enum FormulaError {
 
 /// The typed result of evaluating a formula.
 ///
-/// Arithmetic yields [`Value::Number`]; runtime problems (e.g. division by
-/// zero) yield [`Value::Error`], which propagates up the expression tree.
+/// Arithmetic yields [`Value::Number`] and text yields [`Value::Text`];
+/// runtime problems (e.g. division by zero) yield [`Value::Error`], which
+/// propagates up the expression tree.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Number(f64),
     Bool(bool),
+    /// Text (an Excel string), produced by string literals and text columns.
+    Text(String),
     Error(FormulaError),
 }
 

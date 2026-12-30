@@ -32,6 +32,8 @@ pub use table_resolver::TableResolver;
 /// assert!(evaluate("1 / 0").is_ok());
 /// // Functions aggregate their literal arguments.
 /// assert!(evaluate("SUM(1, 2, 3)").is_ok());
+/// // Text functions work on string literals.
+/// assert!(evaluate("LEN(\"hi\")").is_ok());
 /// // Malformed syntax is a parse error.
 /// assert!(evaluate("2 +").is_err());
 /// ```
@@ -222,6 +224,37 @@ mod tests {
         assert_eq!(
             evaluate_with("SUM(SUM(A1:A2), A3)", &cells)?,
             Value::Number(6.0)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn evaluates_text_literal_and_functions() -> AppResult<()> {
+        assert_eq!(evaluate("\"hi\"")?, Value::Text("hi".to_owned()));
+        assert_eq!(evaluate("LEN(\"hello\")")?, Value::Number(5.0));
+        assert_eq!(
+            evaluate("CONCAT(\"a\", \"b\")")?,
+            Value::Text("ab".to_owned())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn evaluates_upper_over_cell_text() -> AppResult<()> {
+        let mut cells = MapResolver::new();
+        cells.insert("A1", Value::Text("hello".to_owned()))?;
+        assert_eq!(
+            evaluate_with("UPPER(A1)", &cells)?,
+            Value::Text("HELLO".to_owned())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn text_in_arithmetic_is_value_error() -> AppResult<()> {
+        assert_eq!(
+            evaluate("\"a\" + 1")?,
+            Value::Error(FormulaError::ValueError)
         );
         Ok(())
     }

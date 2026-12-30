@@ -19,6 +19,7 @@ pub(crate) fn eval_with(expr: &Expr, resolver: &dyn Resolver) -> Value {
     match expr {
         Expr::Number(n) => Value::Number(*n),
         Expr::Bool(b) => Value::Bool(*b),
+        Expr::Text(text) => Value::Text(text.clone()),
         Expr::Cell(reference) => match resolver.resolve(reference) {
             Some(value) => value,
             None => Value::Error(FormulaError::RefError),
@@ -30,7 +31,7 @@ pub(crate) fn eval_with(expr: &Expr, resolver: &dyn Resolver) -> Value {
         Expr::Negate(operand) => match eval_with(operand, resolver) {
             Value::Number(n) => Value::Number(-n),
             Value::Error(e) => Value::Error(e),
-            Value::Bool(_) => Value::Error(FormulaError::ValueError),
+            _ => Value::Error(FormulaError::ValueError),
         },
         Expr::Binary { op, lhs, rhs } => {
             let lhs = eval_with(lhs, resolver);
@@ -53,50 +54,49 @@ pub(crate) fn eval_with(expr: &Expr, resolver: &dyn Resolver) -> Value {
     }
 }
 
-/// Evaluate a function call: flatten every argument to numeric values, then
+/// Evaluate a function call: flatten every argument to resolved values, then
 /// dispatch to the function registry. Unknown names yield `#NAME?`.
 fn eval_call(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Value {
-    let mut numbers = Vec::new();
+    let mut values = Vec::new();
     for arg in args {
-        if let Err(error) = flatten_arg(arg, resolver, &mut numbers) {
+        if let Err(error) = flatten_arg(arg, resolver, &mut values) {
             return Value::Error(error);
         }
     }
-    match function::call(name, &numbers) {
+    match function::call(name, &values) {
         Some(value) => value,
         None => Value::Error(FormulaError::NameError),
     }
 }
 
-/// Contribute `arg` to `numbers`. A range expands to its per-cell values
+/// Contribute `arg` to `values`. A range expands to its per-cell values
 /// (same column only; reversed endpoints are normalized); any other argument
-/// evaluates to a scalar. Numbers are kept, booleans and unresolvable cells
-/// are skipped (Excel ignores non-numeric arguments to these aggregates), and
+/// evaluates to a scalar. Numbers, booleans, and text are kept (each function
+/// decides which kinds it consumes), unresolvable cells are skipped, and
 /// errors propagate.
 fn flatten_arg(
     arg: &Expr,
     resolver: &dyn Resolver,
-    numbers: &mut Vec<f64>,
+    values: &mut Vec<Value>,
 ) -> Result<(), FormulaError> {
     match arg {
-        Expr::Range { start, end } => flatten_range(start, end, resolver, numbers),
+        Expr::Range { start, end } => flatten_range(start, end, resolver, values),
         other => match eval_with(other, resolver) {
-            Value::Number(n) => {
-                numbers.push(n);
+            Value::Error(e) => Err(e),
+            value => {
+                values.push(value);
                 Ok(())
             }
-            Value::Error(e) => Err(e),
-            Value::Bool(_) => Ok(()),
         },
     }
 }
 
-/// Expand a same-column range into its resolvable numeric cells.
+/// Expand a same-column range into its resolvable cells.
 fn flatten_range(
     start: &CellRef,
     end: &CellRef,
     resolver: &dyn Resolver,
-    numbers: &mut Vec<f64>,
+    values: &mut Vec<Value>,
 ) -> Result<(), FormulaError> {
     if start.column != end.column {
         return Err(FormulaError::RefError);
@@ -110,9 +110,9 @@ fn flatten_range(
     for row in lo..=hi {
         reference.row = row;
         match resolver.resolve(&reference) {
-            Some(Value::Number(n)) => numbers.push(n),
             Some(Value::Error(e)) => return Err(e),
-            _ => {}
+            Some(value) => values.push(value),
+            None => {}
         }
     }
     Ok(())
@@ -403,5 +403,29 @@ mod tests {
         };
         assert_eq!(eval_with(&expr, &resolver), Value::Number(6.0));
         Ok(())
+    }
+
+    #[test]
+    fn evaluates_text_literal() {
+        assert_eq!(
+            eval(&Expr::Text("hi".to_owned())),
+            Value::Text("hi".to_owned())
+        );
+    }
+
+    #[test]
+    fn text_in_arithmetic_is_value_error() {
+        let expr = Expr::Binary {
+            op: BinaryOp::Add,
+            lhs: Box::new(Expr::Text("a".to_owned())),
+            rhs: Box::new(Expr::Number(1.0)),
+        };
+        assert_eq!(eval(&expr), Value::Error(FormulaError::ValueError));
+    }
+
+    #[test]
+    fn text_in_negation_is_value_error() {
+        let expr = Expr::Negate(Box::new(Expr::Text("a".to_owned())));
+        assert_eq!(eval(&expr), Value::Error(FormulaError::ValueError));
     }
 }

@@ -1,9 +1,9 @@
 //! A [`Resolver`] that reads cell values from a [`Table`], bridging the formula
 //! engine to real spreadsheet data.
 //!
-//! Numeric (`Int`/`Float`) and `Bool` cells map to formula [`Value`]s; `Text`
-//! and `Date` cells resolve to `None` (surfaced as `#REF!`) until the value
-//! model gains text/date variants.
+//! Numeric (`Int`/`Float`) and `Bool` cells map to formula [`Value`]s, and
+//! `Text` cells map to [`Value::Text`]; `Date` cells still resolve to `None`
+//! (surfaced as `#REF!`) until the value model gains a date variant.
 
 use super::resolver::Resolver;
 use crate::domain::formula::{CellRef, Value};
@@ -43,7 +43,8 @@ fn cell_value(column: &ColumnData, row: usize) -> Option<Value> {
         ColumnData::Int(values) => Some(Value::Number(*values.get(row)? as f64)),
         ColumnData::Float(values) => Some(Value::Number(*values.get(row)?)),
         ColumnData::Bool(values) => Some(Value::Bool(*values.get(row)?)),
-        ColumnData::Text(_) | ColumnData::Date(_) => None,
+        ColumnData::Text(values) => Some(Value::Text(values.get(row)?.clone())),
+        ColumnData::Date(_) => None,
     }
 }
 
@@ -172,19 +173,35 @@ mod tests {
     }
 
     #[test]
-    fn text_cell_is_none() -> AppResult<()> {
-        let schema = Schema::new(vec![ColumnDef {
-            name: "t".to_owned(),
-            kind: ColumnType::Text,
-        }])?;
-        let table = Table::new(schema, vec![ColumnData::Text(vec!["hi".to_owned()])])?;
+    fn text_cell_resolves_to_text() -> AppResult<()> {
+        let table = text_table("hi")?;
         let resolver = TableResolver::new(&table);
         let reference = CellRef {
             column: "A".to_owned(),
             row: 1,
         };
-        assert_eq!(resolver.resolve(&reference), None);
+        assert_eq!(
+            resolver.resolve(&reference),
+            Some(Value::Text("hi".to_owned()))
+        );
         Ok(())
+    }
+
+    #[test]
+    fn evaluates_text_function_over_text_column() -> AppResult<()> {
+        let table = text_table("hello")?;
+        let resolver = TableResolver::new(&table);
+        assert_eq!(evaluate_with("LEN(A1)", &resolver)?, Value::Number(5.0));
+        Ok(())
+    }
+
+    /// A one-column, one-row table whose single cell holds `text`.
+    fn text_table(text: &str) -> AppResult<Table> {
+        let schema = Schema::new(vec![ColumnDef {
+            name: "t".to_owned(),
+            kind: ColumnType::Text,
+        }])?;
+        Table::new(schema, vec![ColumnData::Text(vec![text.to_owned()])])
     }
 
     #[test]
