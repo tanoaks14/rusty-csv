@@ -6,6 +6,7 @@ use rusty_csv::error::AppResult;
 use rusty_csv::grid::render_grid;
 use rusty_csv::ops::load_sheet;
 use rusty_csv::shell::{CommandOutcome, ShellState, execute_command};
+use rusty_csv::tui::run_tui;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -21,6 +22,7 @@ fn main() -> ExitCode {
 fn run(args: &[String]) -> AppResult<()> {
     let cmd = parse_args(args)?;
     match cmd {
+        Command::Tui { path } => run_tui(&path),
         Command::Shell { path } => {
             let sheet = load_sheet(&path)?;
             let mut state = ShellState::new(sheet, path);

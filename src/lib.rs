@@ -8,6 +8,7 @@ pub mod grid;
 pub mod ops;
 pub mod shell;
 pub mod storage;
+pub mod tui;
 
 pub use config::Config;
 pub use error::{AppError, AppResult};
