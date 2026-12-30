@@ -224,7 +224,7 @@ fn cell_style(val: Option<&Value>, is_formula: bool, is_cursor: bool, row_idx: u
             .fg(Color::White)
             .add_modifier(Modifier::BOLD);
     }
-    let bg = if row_idx % 2 == 0 {
+    let bg = if row_idx.is_multiple_of(2) {
         BG
     } else {
         Color::Rgb(27, 30, 40)
