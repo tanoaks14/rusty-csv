@@ -16,7 +16,7 @@
 //! buffer (see [`crate::storage::writer::write_table_to`]).
 
 use std::fs::File;
-use std::io::{Cursor, Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use crate::domain::cell::ColumnType;
@@ -200,16 +200,12 @@ fn chunk_bytes(len: usize) -> AppResult<u64> {
 }
 
 /// Read one Int chunk (8 bytes per value, little-endian) from `r` at the current
-/// position into a [`Vec<i64>`].
+/// position into a [`Vec<i64>`] via bulk slice decoding (no per-value `Read`).
 fn read_int_chunk<R: Read>(r: &mut R, len: usize) -> AppResult<Vec<i64>> {
     let mut buf = vec![0u8; len * 8];
     r.read_exact(&mut buf)?;
-    let mut cur = Cursor::new(buf);
-    let mut values = Vec::with_capacity(len);
-    for _ in 0..len {
-        values.push(codec::read_i64(&mut cur)?);
-    }
-    Ok(values)
+    let (chunks, _) = buf.as_chunks::<8>();
+    Ok(chunks.iter().map(|&b| i64::from_le_bytes(b)).collect())
 }
 
 #[cfg(test)]

@@ -14,6 +14,7 @@ pub mod codec;
 pub mod csv;
 pub mod query;
 pub mod reader;
+pub mod wal;
 pub mod writer;
 
 /// File magic identifying RCF files.
