@@ -20,6 +20,10 @@ harness = false
 name = "scan"
 harness = false
 
+[[bench]]
+name = "query"
+harness = false
+
 [dependencies]
 
 [dev-dependencies]

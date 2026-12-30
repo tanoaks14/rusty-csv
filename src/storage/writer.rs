@@ -36,11 +36,19 @@ use crate::storage::{CHUNK_SIZE, MAGIC, VERSION};
 pub fn write_table(path: impl AsRef<Path>, table: &Table) -> AppResult<()> {
     let file = File::create(path)?;
     let mut w = BufWriter::new(file);
-    write_header(&mut w, table)?;
-    write_schema(&mut w, table)?;
-    write_zone_maps(&mut w, table)?;
-    write_chunks(&mut w, table)?;
+    write_table_to(&mut w, table)?;
     w.flush()?;
+    Ok(())
+}
+
+/// Write `table` as RCF v1 bytes into any [`Write`] sink — a file, an in-memory
+/// buffer, or a compressor. The caller owns flushing; the header, schema, zone
+/// maps, and chunk sections are written in order.
+pub fn write_table_to<W: Write>(w: &mut W, table: &Table) -> AppResult<()> {
+    write_header(w, table)?;
+    write_schema(w, table)?;
+    write_zone_maps(w, table)?;
+    write_chunks(w, table)?;
     Ok(())
 }
 

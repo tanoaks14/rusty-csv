@@ -12,6 +12,7 @@
 
 pub mod codec;
 pub mod csv;
+pub mod query;
 pub mod reader;
 pub mod writer;
 

@@ -37,7 +37,7 @@ pub fn read_zone_maps(path: impl AsRef<Path>) -> AppResult<Vec<Vec<ZoneMap>>> {
     parse_zone_maps(&mut reader, codec::to_usize(ncols)?, &ranges)
 }
 
-fn parse_header<R: Read>(r: &mut R) -> AppResult<(u32, usize)> {
+pub(crate) fn parse_header<R: Read>(r: &mut R) -> AppResult<(u32, usize)> {
     let magic = codec::read_array::<4, _>(r)?;
     if &magic != MAGIC {
         return Err(AppError::Storage("bad magic: not an RCF file".to_owned()));
@@ -59,7 +59,7 @@ fn parse_header<R: Read>(r: &mut R) -> AppResult<(u32, usize)> {
     Ok((ncols, codec::to_usize(nrows)?))
 }
 
-fn parse_schema<R: Read>(r: &mut R, ncols: usize) -> AppResult<Schema> {
+pub(crate) fn parse_schema<R: Read>(r: &mut R, ncols: usize) -> AppResult<Schema> {
     let mut cols = Vec::with_capacity(ncols);
     for _ in 0..ncols {
         let name_len = codec::read_u16(r)?;
@@ -72,7 +72,7 @@ fn parse_schema<R: Read>(r: &mut R, ncols: usize) -> AppResult<Schema> {
     Schema::new(cols)
 }
 
-fn parse_zone_maps<R: Read>(
+pub(crate) fn parse_zone_maps<R: Read>(
     r: &mut R,
     ncols: usize,
     ranges: &[(usize, usize)],
