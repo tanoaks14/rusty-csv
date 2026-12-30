@@ -20,6 +20,8 @@ mod sheet_eval;
 pub mod shift;
 mod table_resolver;
 mod wave1;
+mod wave2;
+mod wave2_ext;
 
 use crate::domain::formula::Value;
 use crate::error::AppResult;

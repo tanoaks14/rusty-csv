@@ -12,6 +12,7 @@ use crate::formula::function;
 use crate::formula::lookup;
 use crate::formula::resolver::{NoResolver, Resolver};
 use crate::formula::wave1;
+use crate::formula::wave2_ext;
 
 /// Evaluate `expr` with no cell-resolution context (every cell is `#REF!`).
 pub(crate) fn eval(expr: &Expr) -> Value {
@@ -70,6 +71,9 @@ fn eval_call(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Value {
         return value;
     }
     if let Some(value) = dynamic::try_eval(name, args, resolver) {
+        return value;
+    }
+    if let Some(value) = wave2_ext::try_eval(name, args, resolver) {
         return value;
     }
     let mut values = Vec::new();
