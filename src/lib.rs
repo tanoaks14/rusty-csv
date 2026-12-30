@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod analytics;
+pub mod analytics_ext;
 pub mod cli;
 mod cli_extra;
 pub mod compute;

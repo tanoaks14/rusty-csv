@@ -1,11 +1,35 @@
 //! Extended sheet operations: multi-key stable sort.
 
 use std::cmp::Ordering;
+use std::fs;
+use std::path::Path;
 
 use crate::domain::formula::Value;
 use crate::domain::sheet::Sheet;
 use crate::error::AppResult;
 use crate::formula::{eval_sheet_all, format_value};
+use crate::ops::sheet_to_table;
+use crate::storage::{csv, writer, xlsx};
+
+/// Evaluate and write `sheet` as CSV, RCF, or native `.xlsx` (by extension).
+pub fn save_sheet_any(sheet: &Sheet, path: &Path) -> AppResult<()> {
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
+    {
+        return xlsx::write_sheet_xlsx(path, sheet, "Sheet1");
+    }
+    let table = sheet_to_table(sheet)?;
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("rcf"))
+    {
+        writer::write_table(path, &table)
+    } else {
+        fs::write(path, csv::write_csv(&table)?)?;
+        Ok(())
+    }
+}
 
 /// Stably sort `sheet` in place by multiple `(column_selector, ascending)` keys
 /// in priority order (Excel multi-level Sort).

@@ -14,7 +14,7 @@ use crate::domain::sheet::Sheet;
 use crate::domain::table::{ColumnData, Table};
 use crate::error::{AppError, AppResult};
 use crate::formula::{eval_sheet_all, format_value};
-use crate::storage::{csv, reader, writer};
+use crate::storage::{csv, reader};
 
 /// Safety limit for in-memory text CSV reads (256 MiB).
 const MAX_CSV_BYTES: u64 = 256 * 1024 * 1024;
@@ -78,16 +78,9 @@ pub fn load_sheet(path: &Path) -> AppResult<Sheet> {
     Ok(Sheet::from_table(&table))
 }
 
-/// Evaluate all formulas in `sheet` and write it as CSV or RCF (by extension).
+/// Evaluate all formulas in `sheet` and write it as CSV, RCF, or XLSX (by extension).
 pub fn save_sheet(sheet: &Sheet, path: &Path) -> AppResult<()> {
-    let table = sheet_to_table(sheet)?;
-    if is_rcf(path) {
-        writer::write_table(path, &table)
-    } else {
-        let text = csv::write_csv(&table)?;
-        fs::write(path, text)?;
-        Ok(())
-    }
+    crate::ops_ext::save_sheet_any(sheet, path)
 }
 
 /// Evaluate `sheet` and convert it into a typed columnar [`Table`].

@@ -17,6 +17,7 @@ pub mod reader;
 pub mod stream_csv;
 pub mod wal;
 pub mod writer;
+pub mod xlsx;
 
 /// File magic identifying RCF files.
 pub const MAGIC: &[u8; 4] = b"RCF1";
