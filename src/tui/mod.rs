@@ -1,16 +1,21 @@
 //! Virtualized dark-mode Excel TUI powered by `ratatui` and `crossterm`.
 //!
-//! Renders strictly the visible viewport cells into the terminal buffer and
-//! redraws only on input or resize events (0% idle CPU).
+//! Full mouse capture (click cells, double-click to edit, click headers to
+//! sort, scroll wheel), bracketed paste, key repeat, Excel shortcuts, and
+//! idle-0%-CPU redraw (redraws only on input or resize).
 
 mod render;
 mod state;
+mod types;
 
 use std::io;
 use std::path::Path;
 use std::time::Duration;
 
-use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::event::{
+    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -28,9 +33,14 @@ struct TerminalGuard;
 impl TerminalGuard {
     fn enter() -> AppResult<Self> {
         enable_raw_mode().map_err(|e| AppError::Storage(format!("raw mode error: {e}")))?;
-        if let Err(err) = execute!(io::stdout(), EnterAlternateScreen) {
+        if let Err(err) = execute!(
+            io::stdout(),
+            EnterAlternateScreen,
+            EnableMouseCapture,
+            EnableBracketedPaste
+        ) {
             let _ = disable_raw_mode();
-            return Err(AppError::Storage(format!("alt screen error: {err}")));
+            return Err(AppError::Storage(format!("terminal setup error: {err}")));
         }
         Ok(Self)
     }
@@ -38,8 +48,13 @@ impl TerminalGuard {
 
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
+        let _ = execute!(
+            io::stdout(),
+            DisableBracketedPaste,
+            DisableMouseCapture,
+            LeaveAlternateScreen
+        );
         let _ = disable_raw_mode();
-        let _ = execute!(io::stdout(), LeaveAlternateScreen);
     }
 }
 
@@ -54,14 +69,19 @@ pub fn run_tui(path: &Path) -> AppResult<()> {
 
     loop {
         if app.meta.needs_redraw {
-            let mut vis = (app.viewport.visible_rows, app.viewport.visible_cols);
+            app.meta.needs_redraw = false;
+            let mut drawn = (
+                app.viewport.visible_rows,
+                app.viewport.visible_cols,
+                app.layout.clone(),
+            );
             terminal
                 .draw(|frame| {
-                    vis = render::draw(frame, &app);
+                    drawn = render::draw(frame, &app);
                 })
                 .map_err(|e| AppError::Storage(format!("render error: {e}")))?;
-            app.set_viewport_size(vis.0, vis.1);
-            app.meta.needs_redraw = false;
+            app.layout = drawn.2;
+            app.set_viewport_size(drawn.0, drawn.1);
         }
         if app.meta.quit == QuitState::Exiting {
             break;
@@ -69,18 +89,40 @@ pub fn run_tui(path: &Path) -> AppResult<()> {
         if event::poll(Duration::from_millis(250))
             .map_err(|e| AppError::Storage(format!("event poll error: {e}")))?
         {
-            match event::read().map_err(|e| AppError::Storage(format!("event read error: {e}")))? {
-                Event::Key(key) if key.kind == KeyEventKind::Press => {
-                    if let Some(action) = map_key(key, app.mode) {
-                        app.apply(&action);
-                    }
-                }
-                Event::Resize(_, _) => app.meta.needs_redraw = true,
-                _ => {}
-            }
+            handle_event(&mut app)?;
         }
     }
     Ok(())
+}
+
+fn handle_event(app: &mut TuiApp) -> AppResult<()> {
+    match event::read().map_err(|e| AppError::Storage(format!("event read error: {e}")))? {
+        Event::Key(key) if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
+            if let Some(action) = map_key(key, app.mode) {
+                app.apply(&action);
+            }
+        }
+        Event::Mouse(mouse) => {
+            if let Some(action) = map_mouse(mouse) {
+                app.apply(&action);
+            }
+        }
+        Event::Paste(text) => app.apply(&Action::Paste(text)),
+        Event::Resize(_, _) => app.meta.needs_redraw = true,
+        _ => {}
+    }
+    Ok(())
+}
+
+fn map_mouse(mouse: MouseEvent) -> Option<Action> {
+    match mouse.kind {
+        MouseEventKind::Down(MouseButton::Left) => Some(Action::Click(mouse.column, mouse.row)),
+        MouseEventKind::ScrollUp => Some(Action::ScrollRows(-3)),
+        MouseEventKind::ScrollDown => Some(Action::ScrollRows(3)),
+        MouseEventKind::ScrollLeft => Some(Action::ScrollCols(-1)),
+        MouseEventKind::ScrollRight => Some(Action::ScrollCols(1)),
+        _ => None,
+    }
 }
 
 fn map_key(key: KeyEvent, mode: Mode) -> Option<Action> {
@@ -89,8 +131,11 @@ fn map_key(key: KeyEvent, mode: Mode) -> Option<Action> {
     }
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         return match key.code {
-            KeyCode::Char('c') => Some(Action::Quit),
-            KeyCode::Char('r') => Some(Action::Redo),
+            KeyCode::Char('c' | 'q') => Some(Action::Quit),
+            KeyCode::Char('s') => Some(Action::Save),
+            KeyCode::Char('z') => Some(Action::Undo),
+            KeyCode::Char('y' | 'r') => Some(Action::Redo),
+            KeyCode::Char('f') => Some(Action::StartSearch),
             KeyCode::Char('d') => Some(Action::Page(1)),
             KeyCode::Char('u') => Some(Action::Page(-1)),
             _ => None,
@@ -101,13 +146,15 @@ fn map_key(key: KeyEvent, mode: Mode) -> Option<Action> {
         KeyCode::Down | KeyCode::Char('j') => Some(Action::Move(1, 0)),
         KeyCode::Left | KeyCode::Char('h') => Some(Action::Move(0, -1)),
         KeyCode::Right | KeyCode::Char('l') => Some(Action::Move(0, 1)),
+        KeyCode::Tab => Some(Action::Tab(1)),
+        KeyCode::BackTab => Some(Action::Tab(-1)),
         KeyCode::PageUp => Some(Action::Page(-1)),
         KeyCode::PageDown => Some(Action::Page(1)),
         KeyCode::Home | KeyCode::Char('g') => Some(Action::HomeRow),
         KeyCode::End | KeyCode::Char('G') => Some(Action::EndRow),
         KeyCode::Char('0') => Some(Action::FirstCol),
         KeyCode::Char('$') => Some(Action::LastCol),
-        KeyCode::Enter => Some(Action::Enter),
+        KeyCode::Enter | KeyCode::F(2) | KeyCode::Char('e' | 'i') => Some(Action::EditCell),
         KeyCode::Char('=') => Some(Action::EditFormula),
         KeyCode::Backspace => Some(Action::Backspace),
         KeyCode::Delete => Some(Action::Delete),
@@ -116,6 +163,8 @@ fn map_key(key: KeyEvent, mode: Mode) -> Option<Action> {
         KeyCode::Char('r') => Some(Action::Redo),
         KeyCode::Char('s') => Some(Action::SortAsc),
         KeyCode::Char('S') => Some(Action::SortDesc),
+        KeyCode::Char('a') => Some(Action::AddRow),
+        KeyCode::Char('A') => Some(Action::AddCol),
         KeyCode::Char('/') => Some(Action::StartSearch),
         KeyCode::Char('n') => Some(Action::NextSearch),
         KeyCode::Char(':') => Some(Action::StartCommand),
@@ -128,8 +177,15 @@ fn map_key(key: KeyEvent, mode: Mode) -> Option<Action> {
 fn map_input_key(key: KeyEvent) -> Option<Action> {
     match key.code {
         KeyCode::Enter => Some(Action::Enter),
+        KeyCode::Tab => Some(Action::Tab(1)),
+        KeyCode::BackTab => Some(Action::Tab(-1)),
         KeyCode::Esc => Some(Action::Escape),
+        KeyCode::Left => Some(Action::InputLeft),
+        KeyCode::Right => Some(Action::InputRight),
+        KeyCode::Home => Some(Action::InputHome),
+        KeyCode::End => Some(Action::InputEnd),
         KeyCode::Backspace => Some(Action::Backspace),
+        KeyCode::Delete => Some(Action::Delete),
         KeyCode::Char(c) => Some(Action::Char(c)),
         _ => None,
     }

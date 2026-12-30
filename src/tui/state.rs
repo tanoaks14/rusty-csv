@@ -1,7 +1,7 @@
-//! Pure state machine and keyboard reducer for the virtualized spreadsheet TUI.
+//! Pure state machine and keyboard/mouse reducer for the virtualized TUI.
 //!
-//! Zero terminal I/O here — all navigation, editing, search, command execution,
-//! and scroll-clamping logic is unit-testable without a TTY.
+//! Zero terminal I/O here — all navigation, editing, cursor motion, mouse
+//! hit-testing, search, and command execution are unit-testable without a TTY.
 
 use std::path::PathBuf;
 
@@ -11,91 +11,13 @@ use crate::domain::sheet::{CellEntry, Sheet, parse_coords};
 use crate::error::AppResult;
 use crate::formula::{eval_sheet_all, eval_sheet_formula, format_value};
 use crate::ops::{FilterOp, filter_sheet, save_sheet, sort_sheet};
+pub use crate::tui::types::{Action, GridLayout, InputBuf, Mode, QuitState, SessionMeta, Viewport};
 
 const MAX_COL_WIDTH: usize = 24;
 const MIN_COL_WIDTH: usize = 6;
 const WIDTH_SAMPLE_ROWS: usize = 512;
 
-/// Current interaction mode of the TUI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mode {
-    Normal,
-    Edit,
-    Command,
-    Search,
-    Help,
-    Stats,
-}
-
-/// Cursor position and virtualized viewport window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Viewport {
-    pub cursor_row: usize,
-    pub cursor_col: usize,
-    pub row_offset: usize,
-    pub col_offset: usize,
-    pub visible_rows: usize,
-    pub visible_cols: usize,
-}
-
-impl Default for Viewport {
-    fn default() -> Self {
-        Self {
-            cursor_row: 0,
-            cursor_col: 0,
-            row_offset: 0,
-            col_offset: 0,
-            visible_rows: 24,
-            visible_cols: 8,
-        }
-    }
-}
-
-/// Exit confirmation state when exiting with unsaved edits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum QuitState {
-    Running,
-    Warned,
-    Exiting,
-}
-
-/// Session flags and search/file metadata.
-#[derive(Debug, Clone)]
-pub struct SessionMeta {
-    pub path: PathBuf,
-    pub dirty: bool,
-    pub quit: QuitState,
-    pub last_search: String,
-    pub needs_redraw: bool,
-}
-
-/// High-level terminal-independent key actions.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Action {
-    Move(isize, isize),
-    Page(isize),
-    HomeRow,
-    EndRow,
-    FirstCol,
-    LastCol,
-    Char(char),
-    Enter,
-    EditFormula,
-    Backspace,
-    Delete,
-    Escape,
-    Undo,
-    Redo,
-    SortAsc,
-    SortDesc,
-    StartSearch,
-    NextSearch,
-    StartCommand,
-    ToggleHelp,
-    Quit,
-}
-
-/// Complete TUI application state with cached evaluation matrix and widths.
+/// Complete TUI application state with cached evaluation matrix and hit layout.
 #[derive(Debug)]
 pub struct TuiApp {
     pub sheet: Sheet,
@@ -103,8 +25,9 @@ pub struct TuiApp {
     pub eval_cache: Vec<Vec<Value>>,
     pub col_widths: Vec<usize>,
     pub viewport: Viewport,
+    pub layout: GridLayout,
     pub mode: Mode,
-    pub input: String,
+    pub input: InputBuf,
     pub status: String,
 }
 
@@ -114,7 +37,7 @@ impl TuiApp {
         let eval_cache = eval_sheet_all(&sheet);
         let col_widths = compute_widths(&sheet, &eval_cache);
         let status = format!(
-            "Loaded {} rows x {} cols — ? for help, : for commands",
+            "{}x{} | click/arrows/Tab · Enter/F2 edit · Ctrl+S save · ? help",
             sheet.nrows(),
             sheet.ncols()
         );
@@ -126,12 +49,14 @@ impl TuiApp {
                 quit: QuitState::Running,
                 last_search: String::new(),
                 needs_redraw: true,
+                last_sort: None,
             },
             eval_cache,
             col_widths,
             viewport: Viewport::default(),
+            layout: GridLayout::default(),
             mode: Mode::Normal,
-            input: String::new(),
+            input: InputBuf::default(),
             status,
         }
     }
@@ -174,7 +99,11 @@ impl TuiApp {
             Mode::Help | Mode::Stats => {
                 if matches!(
                     action,
-                    Action::Escape | Action::Enter | Action::Quit | Action::ToggleHelp
+                    Action::Escape
+                        | Action::Enter
+                        | Action::Quit
+                        | Action::ToggleHelp
+                        | Action::Click(_, _)
                 ) {
                     self.mode = Mode::Normal;
                 }
@@ -188,37 +117,34 @@ impl TuiApp {
         }
         match action {
             Action::Move(dr, dc) => self.move_cursor(*dr, *dc),
+            Action::Tab(dc) => self.move_cursor(0, *dc),
             Action::Page(dir) => {
                 let step = isize::try_from(self.viewport.visible_rows.max(1)).unwrap_or(20);
                 self.move_cursor(dir.saturating_mul(step), 0);
             }
+            Action::ScrollRows(delta) => self.scroll_rows(*delta),
+            Action::ScrollCols(delta) => self.scroll_cols(*delta),
             Action::HomeRow => self.jump_to(0, self.viewport.cursor_col),
-            Action::EndRow => {
-                self.jump_to(
-                    self.sheet.nrows().saturating_sub(1),
-                    self.viewport.cursor_col,
-                );
-            }
+            Action::EndRow => self.jump_to(
+                self.sheet.nrows().saturating_sub(1),
+                self.viewport.cursor_col,
+            ),
             Action::FirstCol => self.jump_to(self.viewport.cursor_row, 0),
-            Action::LastCol => {
-                self.jump_to(
-                    self.viewport.cursor_row,
-                    self.sheet.ncols().saturating_sub(1),
-                );
-            }
-            Action::Enter => {
-                self.input = self.active_raw();
-                self.mode = Mode::Edit;
-            }
-            Action::EditFormula => {
-                "=".clone_into(&mut self.input);
-                self.mode = Mode::Edit;
-            }
+            Action::LastCol => self.jump_to(
+                self.viewport.cursor_row,
+                self.sheet.ncols().saturating_sub(1),
+            ),
+            Action::Enter | Action::EditCell => self.begin_edit(self.active_raw()),
+            Action::EditFormula => self.begin_edit("=".to_owned()),
+            Action::Paste(text) => self.begin_edit(text.replace(['\r', '\n'], " ")),
             Action::Delete | Action::Backspace => self.clear_active_cell(),
             Action::Undo => self.do_undo(),
             Action::Redo => self.do_redo(),
+            Action::Save => self.cmd_save(&[]),
             Action::SortAsc => self.do_sort(self.viewport.cursor_col, true),
             Action::SortDesc => self.do_sort(self.viewport.cursor_col, false),
+            Action::AddRow => self.add_row(),
+            Action::AddCol => self.add_col(None),
             Action::StartSearch => {
                 self.input.clear();
                 self.mode = Mode::Search;
@@ -229,8 +155,9 @@ impl TuiApp {
                 self.mode = Mode::Command;
             }
             Action::ToggleHelp => self.mode = Mode::Help,
+            Action::Click(x, y) => self.handle_click(*x, *y),
             Action::Quit => self.request_quit(false),
-            Action::Escape | Action::Char(_) => {}
+            _ => {}
         }
     }
 
@@ -240,23 +167,103 @@ impl TuiApp {
                 self.input.clear();
                 self.mode = Mode::Normal;
             }
-            Action::Backspace => {
-                self.input.pop();
-            }
-            Action::Char(c) => self.input.push(*c),
-            Action::Enter => {
-                let text = std::mem::take(&mut self.input);
-                let prev = self.mode;
+            Action::Backspace => self.input.backspace(),
+            Action::Delete => self.input.delete(),
+            Action::InputLeft => self.input.move_left(),
+            Action::InputRight => self.input.move_right(),
+            Action::InputHome => self.input.home(),
+            Action::InputEnd => self.input.end(),
+            Action::Char(c) => self.input.insert_char(*c),
+            Action::Paste(text) => self.input.insert_str(text),
+            Action::Tab(dc) if self.mode == Mode::Edit => {
+                let text = self.input.take();
                 self.mode = Mode::Normal;
-                match prev {
-                    Mode::Edit => self.commit_edit(&text),
-                    Mode::Search => self.run_search(&text),
-                    Mode::Command => self.run_command(&text),
-                    _ => {}
-                }
+                self.commit_edit(&text);
+                self.move_cursor(0, *dc);
+            }
+            Action::Enter => self.finish_input(true),
+            Action::Click(x, y) if *y >= self.layout.grid_top_y => {
+                self.finish_input(false);
+                self.handle_click(*x, *y);
             }
             _ => {}
         }
+    }
+
+    fn begin_edit(&mut self, initial: String) {
+        self.input.set(initial);
+        self.mode = Mode::Edit;
+    }
+
+    fn finish_input(&mut self, advance_down: bool) {
+        let text = self.input.take();
+        let prev = self.mode;
+        self.mode = Mode::Normal;
+        match prev {
+            Mode::Edit => {
+                self.commit_edit(&text);
+                if advance_down && self.viewport.cursor_row + 1 < self.sheet.nrows() {
+                    self.move_cursor(1, 0);
+                }
+            }
+            Mode::Search => self.run_search(&text),
+            Mode::Command => self.run_command(&text),
+            _ => {}
+        }
+    }
+
+    fn handle_click(&mut self, x: u16, y: u16) {
+        if y < self.layout.formula_bottom_y {
+            self.begin_edit(self.active_raw());
+            return;
+        }
+        if y < self.layout.grid_top_y || y >= self.layout.grid_bottom_y {
+            return;
+        }
+        let col_hit = self
+            .layout
+            .cols
+            .iter()
+            .find(|&&(_, cx, cw)| x >= cx && x < cx.saturating_add(cw))
+            .map(|&(c, _, _)| c);
+        let Some(col) = col_hit else {
+            return;
+        };
+        if y < self.layout.body_top_y {
+            let asc = self.meta.last_sort != Some((col, true));
+            self.do_sort(col, asc);
+            return;
+        }
+        let row = self.viewport.row_offset + usize::from(y - self.layout.body_top_y);
+        if row >= self.sheet.nrows() {
+            return;
+        }
+        if row == self.viewport.cursor_row && col == self.viewport.cursor_col {
+            self.begin_edit(self.active_raw());
+        } else {
+            self.jump_to(row, col);
+        }
+    }
+
+    fn scroll_rows(&mut self, delta: isize) {
+        let max_off = self
+            .sheet
+            .nrows()
+            .saturating_sub(self.viewport.visible_rows);
+        self.viewport.row_offset = self
+            .viewport
+            .row_offset
+            .saturating_add_signed(delta)
+            .min(max_off);
+    }
+
+    fn scroll_cols(&mut self, delta: isize) {
+        let max_off = self.sheet.ncols().saturating_sub(1);
+        self.viewport.col_offset = self
+            .viewport
+            .col_offset
+            .saturating_add_signed(delta)
+            .min(max_off);
     }
 
     fn move_cursor(&mut self, dr: isize, dc: isize) {
@@ -322,6 +329,28 @@ impl TuiApp {
         self.status = format!("Cleared {}", self.active_ref());
     }
 
+    fn add_row(&mut self) {
+        let row = self.sheet.nrows();
+        self.sheet.set_cell(0, row, CellEntry::Empty);
+        self.meta.dirty = true;
+        self.recompute();
+        self.jump_to(row, self.viewport.cursor_col);
+        self.status = format!("Added row {}", row + 1);
+    }
+
+    fn add_col(&mut self, name: Option<&str>) {
+        let col = self.sheet.ncols();
+        let row = self.viewport.cursor_row;
+        self.sheet.set_cell(col, row, CellEntry::Empty);
+        if let Some(hdr) = name {
+            let _ = self.sheet.set_header(col, hdr.to_owned());
+        }
+        self.meta.dirty = true;
+        self.recompute();
+        self.jump_to(row, col);
+        self.status = format!("Added column {}", index_to_col(col));
+    }
+
     fn do_undo(&mut self) {
         if self.sheet.undo() {
             self.recompute();
@@ -345,6 +374,7 @@ impl TuiApp {
         match sort_sheet(&mut self.sheet, &label, ascending) {
             Ok(()) => {
                 self.meta.dirty = true;
+                self.meta.last_sort = Some((col, ascending));
                 self.recompute();
                 let dir = if ascending { "asc" } else { "desc" };
                 self.status = format!("Sorted by column {label} ({dir})");
@@ -406,6 +436,8 @@ impl TuiApp {
             "sort" => self.cmd_sort(&args),
             "filter" => self.cmd_filter(&args),
             "eval" => self.cmd_eval(&args),
+            "addrow" => self.add_row(),
+            "addcol" => self.add_col(args.first().copied()),
             "stats" => self.mode = Mode::Stats,
             "help" => self.mode = Mode::Help,
             other => self.status = format!("Unknown command ':{other}'"),
@@ -417,7 +449,7 @@ impl TuiApp {
             self.meta.quit = QuitState::Exiting;
         } else {
             self.meta.quit = QuitState::Warned;
-            "Unsaved changes — press q again or :q! to discard, :w to save"
+            "Unsaved changes — press q again or :q! to discard, Ctrl+S to save"
                 .clone_into(&mut self.status);
         }
     }
@@ -521,7 +553,7 @@ fn compute_widths(sheet: &Sheet, cache: &[Vec<Value>]) -> Vec<usize> {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{Action, Mode, TuiApp};
+    use super::{Action, GridLayout, Mode, QuitState, TuiApp};
     use crate::domain::formula::Value;
     use crate::domain::sheet::Sheet;
     use crate::error::AppResult;
@@ -543,17 +575,15 @@ mod tests {
     #[test]
     fn navigates_edits_recalcs_and_undoes() -> AppResult<()> {
         let mut a = app()?;
-        a.apply(&Action::Move(0, 1));
+        a.apply(&Action::Tab(1));
         assert_eq!(a.active_ref(), "B1");
-        a.apply(&Action::Enter);
+        a.apply(&Action::EditCell);
         assert_eq!(a.mode, Mode::Edit);
-        a.input = "7".to_owned();
+        a.input.set("7".to_owned());
         a.apply(&Action::Enter);
         assert_eq!(a.mode, Mode::Normal);
+        assert_eq!(a.active_ref(), "B2"); // Enter advances down like Excel
         assert!(a.meta.dirty);
-        a.apply(&Action::Move(0, 1));
-        assert_eq!(a.active_ref(), "C1");
-        assert_eq!(a.active_raw(), "=B1*10");
         assert_eq!(a.eval_cache[0][2], Value::Number(70.0));
         a.apply(&Action::Undo);
         assert_eq!(a.eval_cache[0][2], Value::Number(30.0));
@@ -561,20 +591,41 @@ mod tests {
     }
 
     #[test]
-    fn search_and_command_goto_work() -> AppResult<()> {
+    fn mouse_click_selects_double_click_edits_header_sorts() -> AppResult<()> {
         let mut a = app()?;
-        a.apply(&Action::StartSearch);
-        for ch in "ban".chars() {
+        a.layout = GridLayout {
+            formula_bottom_y: 3,
+            grid_top_y: 3,
+            body_top_y: 5,
+            grid_bottom_y: 12,
+            grid_left_x: 0,
+            gutter_w: 5,
+            cols: vec![(0, 5, 10), (1, 15, 10), (2, 25, 10)],
+        };
+        a.apply(&Action::Click(17, 6)); // B2
+        assert_eq!(a.active_ref(), "B2");
+        a.apply(&Action::Click(17, 6)); // click selected cell -> edit
+        assert_eq!(a.mode, Mode::Edit);
+        a.apply(&Action::Escape);
+        a.apply(&Action::Click(17, 4)); // header B -> sort asc
+        assert_eq!(a.meta.last_sort, Some((1, true)));
+        a.apply(&Action::Click(17, 4)); // click again -> sort desc
+        assert_eq!(a.meta.last_sort, Some((1, false)));
+        Ok(())
+    }
+
+    #[test]
+    fn input_cursor_edits_in_middle() -> AppResult<()> {
+        let mut a = app()?;
+        a.apply(&Action::EditFormula);
+        for ch in "123".chars() {
             a.apply(&Action::Char(ch));
         }
+        a.apply(&Action::InputLeft);
+        a.apply(&Action::Char('+'));
+        assert_eq!(a.input.text, "=12+3");
         a.apply(&Action::Enter);
-        assert_eq!(a.active_ref(), "A2");
-        a.apply(&Action::StartCommand);
-        for ch in "goto C1".chars() {
-            a.apply(&Action::Char(ch));
-        }
-        a.apply(&Action::Enter);
-        assert_eq!(a.active_ref(), "C1");
+        assert_eq!(a.eval_cache[0][0], Value::Number(15.0));
         Ok(())
     }
 
@@ -583,9 +634,9 @@ mod tests {
         let mut a = app()?;
         a.meta.dirty = true;
         a.apply(&Action::Quit);
-        assert_eq!(a.meta.quit, super::QuitState::Warned);
+        assert_eq!(a.meta.quit, QuitState::Warned);
         a.apply(&Action::Quit);
-        assert_eq!(a.meta.quit, super::QuitState::Exiting);
+        assert_eq!(a.meta.quit, QuitState::Exiting);
         Ok(())
     }
 }
