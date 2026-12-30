@@ -19,6 +19,9 @@ pub fn try_eval_table_fast(table: &Table, src: &str) -> AppResult<Option<Value>>
     let Expr::Call { name, args } = expr else {
         return Ok(None);
     };
+    if let Some(cond) = super::pushdown_cond::try_eval_cond(table, &name, &args) {
+        return Ok(Some(cond));
+    }
     let [Expr::Range { start, end }] = args.as_slice() else {
         return Ok(None);
     };
