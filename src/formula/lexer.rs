@@ -23,6 +23,8 @@ pub(crate) enum Token {
     RParen,
     True,
     False,
+    /// An A1-style cell reference, held as its raw source text (e.g. `"A1"`).
+    CellRef(String),
 }
 
 /// Split `src` into tokens, skipping whitespace.
@@ -119,8 +121,10 @@ fn lex_number(chars: &mut Peekable<Chars<'_>>) -> AppResult<Token> {
         .map_err(|_| AppError::InvalidInput(format!("malformed number '{text}' in formula")))
 }
 
-/// Consume an identifier (a run of ASCII letters) and map `TRUE`/`FALSE`
-/// (case-insensitive) to boolean literals; anything else is an error.
+/// Consume a run of ASCII letters. If the letters are immediately followed by
+/// a digit, the whole run is an A1-style cell reference (digits consumed too);
+/// otherwise `TRUE`/`FALSE` (case-insensitive) map to boolean literals and
+/// anything else is an error.
 fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> AppResult<Token> {
     let mut text = String::new();
     while let Some(&c) = chars.peek() {
@@ -130,6 +134,18 @@ fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> AppResult<Token> {
         } else {
             break;
         }
+    }
+    let digit_start = text.len();
+    while let Some(&d) = chars.peek() {
+        if d.is_ascii_digit() {
+            text.push(d);
+            chars.next();
+        } else {
+            break;
+        }
+    }
+    if text.len() > digit_start {
+        return Ok(Token::CellRef(text));
     }
     if text.eq_ignore_ascii_case("TRUE") {
         Ok(Token::True)
@@ -232,5 +248,43 @@ mod tests {
     #[test]
     fn rejects_unknown_identifier() {
         assert!(lex("foo").is_err());
+    }
+
+    #[test]
+    fn lexes_cell_reference() -> AppResult<()> {
+        assert_eq!(lex("A1")?, vec![Token::CellRef("A1".to_owned())]);
+        Ok(())
+    }
+
+    #[test]
+    fn lexes_cell_reference_preserving_source_case() -> AppResult<()> {
+        assert_eq!(lex("bc23")?, vec![Token::CellRef("bc23".to_owned())]);
+        Ok(())
+    }
+
+    #[test]
+    fn lexes_cell_reference_in_expression() -> AppResult<()> {
+        assert_eq!(
+            lex("A1+1")?,
+            vec![
+                Token::CellRef("A1".to_owned()),
+                Token::Plus,
+                Token::Number(1.0)
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn lexes_cell_reference_before_comparison() -> AppResult<()> {
+        assert_eq!(
+            lex("A1<2")?,
+            vec![
+                Token::CellRef("A1".to_owned()),
+                Token::Lt,
+                Token::Number(2.0)
+            ]
+        );
+        Ok(())
     }
 }

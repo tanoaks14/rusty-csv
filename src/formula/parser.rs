@@ -9,7 +9,7 @@
 //! primary := NUMBER | '(' expr ')'
 //! ```
 
-use crate::domain::formula::{BinaryOp, ComparisonOp, Expr};
+use crate::domain::formula::{BinaryOp, CellRef, ComparisonOp, Expr};
 use crate::error::{AppError, AppResult};
 use crate::formula::lexer::Token;
 
@@ -122,6 +122,12 @@ impl<'a> Parser<'a> {
             Token::Number(n) => Ok(Expr::Number(*n)),
             Token::True => Ok(Expr::Bool(true)),
             Token::False => Ok(Expr::Bool(false)),
+            Token::CellRef(text) => match CellRef::parse(text) {
+                Some(reference) => Ok(Expr::Cell(reference)),
+                None => Err(AppError::InvalidInput(format!(
+                    "invalid cell reference '{text}' in formula"
+                ))),
+            },
             Token::LParen => {
                 let inner = self.parse_cmp()?;
                 match self.advance()? {
@@ -139,7 +145,7 @@ impl<'a> Parser<'a> {
 #[cfg(test)]
 mod tests {
     use super::parse;
-    use crate::domain::formula::{BinaryOp, ComparisonOp, Expr};
+    use crate::domain::formula::{BinaryOp, CellRef, ComparisonOp, Expr};
     use crate::error::AppResult;
     use crate::formula::lexer::lex;
 
@@ -255,6 +261,46 @@ mod tests {
     fn parses_bool_literals() -> AppResult<()> {
         assert_eq!(ast("TRUE")?, Expr::Bool(true));
         assert_eq!(ast("FALSE")?, Expr::Bool(false));
+        Ok(())
+    }
+
+    #[test]
+    fn parses_cell_reference() -> AppResult<()> {
+        assert_eq!(
+            ast("A1")?,
+            Expr::Cell(CellRef {
+                column: "A".to_owned(),
+                row: 1
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn parses_cell_reference_in_expression() -> AppResult<()> {
+        assert_eq!(
+            ast("A1 + 1")?,
+            Expr::Binary {
+                op: BinaryOp::Add,
+                lhs: Box::new(Expr::Cell(CellRef {
+                    column: "A".to_owned(),
+                    row: 1
+                })),
+                rhs: Box::new(Expr::Number(1.0)),
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn parses_lowercase_cell_reference_uppercased() -> AppResult<()> {
+        assert_eq!(
+            ast("bc23")?,
+            Expr::Cell(CellRef {
+                column: "BC".to_owned(),
+                row: 23
+            })
+        );
         Ok(())
     }
 }

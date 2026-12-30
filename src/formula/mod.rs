@@ -8,9 +8,11 @@
 mod evaluator;
 mod lexer;
 mod parser;
+pub mod resolver;
 
 use crate::domain::formula::Value;
 use crate::error::AppResult;
+pub use resolver::{MapResolver, NoResolver, Resolver};
 
 /// Parse and evaluate the formula in `src`.
 ///
@@ -28,15 +30,38 @@ use crate::error::AppResult;
 /// // Malformed syntax is a parse error.
 /// assert!(evaluate("2 +").is_err());
 /// ```
+///
+/// Cell references (e.g. `A1`) evaluate to `#REF!` here because no resolution
+/// context is supplied; use [`evaluate_with`] to resolve them.
 pub fn evaluate(src: &str) -> AppResult<Value> {
     let tokens = lexer::lex(src)?;
     let expr = parser::parse(&tokens)?;
     Ok(evaluator::eval(&expr))
 }
 
+/// Parse and evaluate the formula in `src`, resolving cell references through
+/// `resolver`.
+///
+/// A reference the resolver cannot answer evaluates to a `#REF!` error value
+/// ([`FormulaError::RefError`][crate::domain::formula::FormulaError::RefError]).
+///
+/// ```
+/// use rusty_csv::domain::formula::Value;
+/// use rusty_csv::formula::{MapResolver, evaluate_with};
+///
+/// let mut cells = MapResolver::new();
+/// let _ = cells.insert("A1", Value::Number(10.0));
+/// assert!(evaluate_with("A1 + 1", &cells).is_ok());
+/// ```
+pub fn evaluate_with(src: &str, resolver: &dyn Resolver) -> AppResult<Value> {
+    let tokens = lexer::lex(src)?;
+    let expr = parser::parse(&tokens)?;
+    Ok(evaluator::eval_with(&expr, resolver))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::evaluate;
+    use super::{MapResolver, NoResolver, evaluate, evaluate_with};
     use crate::domain::formula::{FormulaError, Value};
     use crate::error::AppResult;
 
@@ -97,6 +122,37 @@ mod tests {
             evaluate("TRUE + 1")?,
             Value::Error(FormulaError::ValueError)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn evaluate_with_resolves_cell() -> AppResult<()> {
+        let mut cells = MapResolver::new();
+        cells.insert("A1", Value::Number(10.0))?;
+        assert_eq!(evaluate_with("A1 + 1", &cells)?, Value::Number(11.0));
+        Ok(())
+    }
+
+    #[test]
+    fn evaluate_with_comparison_on_cell() -> AppResult<()> {
+        let mut cells = MapResolver::new();
+        cells.insert("A1", Value::Number(5.0))?;
+        assert_eq!(evaluate_with("A1 < 10", &cells)?, Value::Bool(true));
+        Ok(())
+    }
+
+    #[test]
+    fn evaluate_with_missing_cell_is_ref_error() -> AppResult<()> {
+        assert_eq!(
+            evaluate_with("A1", &NoResolver)?,
+            Value::Error(FormulaError::RefError)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn evaluate_cell_reference_without_context_is_ref_error() -> AppResult<()> {
+        assert_eq!(evaluate("A1")?, Value::Error(FormulaError::RefError));
         Ok(())
     }
 }
