@@ -70,11 +70,11 @@ USAGE:
   rusty-csv tui <file>
   rusty-csv mcp <file>
   rusty-csv shell <file>
-  rusty-csv pivot <file> <group_col> <val_col>
+  rusty-csv pivot <file> <col1[,col2]> <val_col> [--agg sum,avg,min,max,count,median]
   rusty-csv spark <file> <col>
   rusty-csv dedup <file> <col>
-  rusty-csv export <file> <json|tsv|html>
-  rusty-csv chart <file> <label_col> <val_col>
+  rusty-csv export <file> <json|tsv|html> [--chart <lbl> <val>]
+  rusty-csv chart <file> <lbl> <val> [--agg sum|avg|count|min|max] [--top N] [--asc] [--svg]
   rusty-csv goalseek <file> <input_cell> <formula_cell> <target> [guess]
   rusty-csv diff <old> <new>
   rusty-csv profile <file>

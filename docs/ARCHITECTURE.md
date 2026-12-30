@@ -37,7 +37,7 @@ ecosystem, 3D maps. These are P6-or-later and explicitly out of the critical pat
 
 ## 3. Current state
 
-Scaffolded `bin` crate at `/home/akshay/Projects/rusty csv` (crate `rusty-csv`,
+Scaffolded `bin` crate (`rusty-csv`,
 lib `rusty_csv`), edition 2024, strict lints, git tag `ckpt/base`. Baseline gate
 **green**. Placeholder `greet` logic only. This plan replaces the placeholder
 with the real engine.

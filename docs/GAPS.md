@@ -1,5 +1,7 @@
 # rusty-csv — Gap Analysis
 
+> **Historical snapshot:** this file records the gap audit at commit `d1b76f6`. Most items listed below (license, strict gate, Wave 1 formulas, recalc DAG, WAL, formula pushdown, P4/P5/P6, TUI, MCP, RCF v2, `.xlsx` reader) have since been implemented on `master`.
+
 **Snapshot:** commit `d1b76f6` (2026-12-30) on `master`.
 **State at snapshot:** 41 `.rs` modules, 254 tests green (242 unit + 9 integration + 3 doc),
 default `gate.sh` **PASS** (`fmt/clippy/size/perf/arch/tests/docs` all ok), `cargo audit`
@@ -306,7 +308,7 @@ landed (keep a current baseline tag for the next `gate.sh --since`).
 ## 8. Regenerating the live numbers
 
 ```bash
-cd "/home/akshay/Projects/rusty csv"
+cd rusty-csv
 
 # Default gate (must PASS):
 ~/.pi/agent/skills/rust-forge/scripts/gate.sh . --since <baseline-tag>
