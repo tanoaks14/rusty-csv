@@ -215,7 +215,8 @@ fn finalize_series(
     }
     pairs.sort_by(|a, b| {
         let ord = a.1.total_cmp(&b.1);
-        if opts.sort_desc { ord.reverse() } else { ord }
+        let ordered = if opts.sort_desc { ord.reverse() } else { ord };
+        ordered.then_with(|| a.0.cmp(&b.0))
     });
     if opts.top > 0 && pairs.len() > opts.top {
         pairs.truncate(opts.top);

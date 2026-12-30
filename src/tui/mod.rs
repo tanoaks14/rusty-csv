@@ -255,6 +255,7 @@ fn map_normal_key(key: KeyEvent) -> Option<Action> {
         KeyCode::Char('r') => Some(Action::Redo),
         KeyCode::Char('s') => Some(Action::SortAsc),
         KeyCode::Char('S') => Some(Action::SortDesc),
+        KeyCode::Char('p') => Some(Action::QuickPivot),
         KeyCode::Char('a') => Some(Action::AddRow),
         KeyCode::Char('A') => Some(Action::AddCol),
         KeyCode::Char('/') => Some(Action::StartSearch),
