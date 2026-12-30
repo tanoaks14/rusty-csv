@@ -363,4 +363,27 @@ mod tests {
         assert!(sheet.find_column("missing").is_err());
         Ok(())
     }
+
+    #[test]
+    fn undo_redo_flags_header_and_ref_lookup() -> AppResult<()> {
+        use crate::domain::formula::CellRef;
+
+        let mut sheet = Sheet::new(vec!["col1".to_owned()], vec![]);
+        assert!(!sheet.can_undo());
+        assert!(!sheet.can_redo());
+        sheet.set_header(0, "amount".to_owned())?;
+        assert_eq!(sheet.headers()[0], "amount");
+        sheet.set_input("A1", "99")?;
+        assert!(sheet.can_undo());
+        assert_eq!(
+            sheet.get_by_ref(&CellRef {
+                column: "A".to_owned(),
+                row: 1,
+            }),
+            Some(&CellEntry::Value(Value::Number(99.0)))
+        );
+        assert!(sheet.undo());
+        assert!(sheet.can_redo());
+        Ok(())
+    }
 }

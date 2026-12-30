@@ -247,7 +247,9 @@ fn column_from_strings(kind: ColumnType, raw: Vec<String>) -> AppResult<ColumnDa
             .into_iter()
             .map(|s| {
                 s.parse::<f64>()
-                    .map_err(|_| AppError::InvalidInput(format!("bad float '{s}'")))
+                    .ok()
+                    .filter(|n| n.is_finite())
+                    .ok_or_else(|| AppError::InvalidInput(format!("bad float '{s}'")))
             })
             .collect::<AppResult<Vec<_>>>()
             .map(ColumnData::Float),
