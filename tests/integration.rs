@@ -194,3 +194,73 @@ fn zone_maps_match_column_types() -> AppResult<()> {
     assert!(matches!(zone_maps[4][0].min, Bound::Date(_)));
     Ok(())
 }
+
+struct TempGuard(std::path::PathBuf);
+
+impl Drop for TempGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+#[test]
+fn cli_end_to_end_csv_formula_convert_pipeline() -> AppResult<()> {
+    use rusty_csv::cli::{parse_args, run_command};
+
+    let csv_path = temp_path("pipeline-in").with_extension("csv");
+    let rcf_path = temp_path("pipeline-mid").with_extension("rcf");
+    let out_csv = temp_path("pipeline-out").with_extension("csv");
+    let _g1 = TempGuard(csv_path.clone());
+    let _g2 = TempGuard(rcf_path.clone());
+    let _g3 = TempGuard(out_csv.clone());
+
+    std::fs::write(
+        &csv_path,
+        "item,qty,price\napple,3,2.5\nbanana,5,1.0\ncherry,2,4.0\n",
+    )?;
+
+    let cs = csv_path.to_string_lossy().into_owned();
+    let rs = rcf_path.to_string_lossy().into_owned();
+    let os = out_csv.to_string_lossy().into_owned();
+
+    let view_out = run_command(&parse_args(&["view".to_owned(), cs.clone()])?)?;
+    assert!(view_out.contains("apple"));
+    assert!(view_out.contains("Rows 1-3 of 3"));
+
+    let stats_out = run_command(&parse_args(&["stats".to_owned(), cs.clone()])?)?;
+    assert!(stats_out.contains("qty"));
+    assert!(stats_out.contains("10"));
+
+    let eval_out = run_command(&parse_args(&[
+        "eval".to_owned(),
+        cs.clone(),
+        "=SUM(B1:B3)".to_owned(),
+    ])?)?;
+    assert_eq!(eval_out.trim(), "10");
+
+    let filtered = run_command(&parse_args(&[
+        "filter".to_owned(),
+        cs.clone(),
+        "qty".to_owned(),
+        ">=".to_owned(),
+        "3".to_owned(),
+    ])?)?;
+    assert!(filtered.contains("apple"));
+    assert!(filtered.contains("banana"));
+    assert!(!filtered.contains("cherry"));
+
+    run_command(&parse_args(&["convert".to_owned(), cs, rs.clone()])?)?;
+    run_command(&parse_args(&[
+        "sort".to_owned(),
+        rs,
+        "price".to_owned(),
+        "--desc".to_owned(),
+        "-o".to_owned(),
+        os,
+    ])?)?;
+
+    let sorted_csv = std::fs::read_to_string(&out_csv)?;
+    let first_data_row = sorted_csv.lines().nth(1).unwrap_or_default();
+    assert!(first_data_row.starts_with("cherry,"));
+    Ok(())
+}
