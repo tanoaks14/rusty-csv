@@ -9,6 +9,7 @@
 //! endpoint), implement [`Provider::complete`] behind an opt-in adapter.
 
 pub mod debug;
+pub mod ollama;
 
 use crate::domain::address::{format_cell_ref, index_to_col};
 use crate::domain::formula::{FormulaError, Value};
@@ -16,6 +17,7 @@ use crate::domain::sheet::{CellEntry, Sheet};
 use crate::error::AppResult;
 use crate::formula::eval_sheet_all;
 pub use debug::{detect_anomalies, diagnose_cell};
+pub use ollama::OllamaProvider;
 
 /// Pluggable completion backend (local default, remote opt-in, noop fallback).
 pub trait Provider {

@@ -5,6 +5,7 @@
 //! Evaluation errors such as division by zero are typed values that propagate,
 //! never panics; syntax errors are reported as [`crate::error::AppError`].
 
+pub mod autocomplete;
 mod builtins;
 mod cond_agg;
 pub mod dag;
@@ -17,21 +18,27 @@ mod parser;
 pub mod pushdown;
 pub mod resolver;
 mod sheet_eval;
+pub mod sheet_ref;
 pub mod shift;
+pub mod spill;
 mod table_resolver;
 mod wave1;
 mod wave2;
 mod wave2_ext;
+mod wave2_math_fin;
 
 use crate::domain::formula::Value;
 use crate::error::AppResult;
+pub use autocomplete::{FUNCTION_NAMES, suggest_completions};
 pub use dag::{Coord, DepGraph, extract_precedents};
 pub use pushdown::try_eval_table_fast;
 pub use resolver::{MapResolver, NoResolver, Resolver};
 pub use sheet_eval::{
     SheetResolver, eval_sheet_all, eval_sheet_formula, format_value, system_now_serial,
 };
+pub use sheet_ref::eval_workbook_formula;
 pub use shift::shift_formula;
+pub use spill::{SpillMap, compute_spills};
 pub use table_resolver::TableResolver;
 
 /// Parse and evaluate the formula in `src`.

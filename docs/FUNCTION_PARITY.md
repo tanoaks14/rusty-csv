@@ -8,14 +8,11 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave | Implemented | Target | Coverage |
 |------|-------------|--------|----------|
 | **Wave 1 (core)** | 36 | 36 | **100%** |
-| **Wave 2 + extras** | 38 | — | — |
-| **Total implemented** | **74** | ~480 Excel total | **~15.4%** |
+| **Wave 2 + extras** | 58 | — | — |
+| **Total implemented** | **94** | ~480 Excel total | **~19.6%** |
 
-> Wave 1 is complete (100%), plus 27 Wave-2 functions (`STDEV`, `VAR`,
-> `PERCENTILE`, `RANK`, `LARGE`, `SMALL`, `FIND`, `SEARCH`, `PROPER`,
-> `TEXTBEFORE`, `TEXTAFTER`, `VALUE`, `CLEAN`, `REPT`, `EOMONTH`, `EDATE`,
-> `WEEKDAY`, `DAYS`, `IFS`, `IFNA`, `SWITCH`, `XOR`, `ISBLANK`, `ISNUMBER`,
-> `ISTEXT`, `ISERROR`, `ISNA`) and operators `^`, `&`, `%`, `$A$1`, `""`.
+> Wave 1 is complete (100%), plus 47 Wave-2/financial/math/trig functions and
+> operators `^`, `&`, `%`, `$A$1`, `""`, and cross-sheet `Sheet2!A1`.
 
 ## Wave 1 Status
 
@@ -69,6 +66,9 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave 2 Text | `FIND`, `SEARCH`, `PROPER`, `TEXTBEFORE`, `TEXTAFTER`, `VALUE`, `CLEAN`, `REPT` | `formula::wave2` |
 | Wave 2 Date | `EOMONTH`, `EDATE`, `WEEKDAY`, `DAYS` | `formula::wave2` |
 | Wave 2 Logical/Info | `IFS`, `IFNA`, `SWITCH`, `XOR`, `ISBLANK`, `ISNUMBER`, `ISTEXT`, `ISERROR`, `ISNA` | `formula::wave2_ext` |
+| Financial | `PV`, `FV`, `PMT`, `NPV`, `SLN` | `formula::wave2_math_fin` |
+| Math & Rounding | `ROUNDUP`, `ROUNDDOWN`, `TRUNC`, `SIGN`, `POWER`, `EXP`, `LN`, `LOG10`, `GCD`, `LCM`, `FACT`, `SUMSQ` | `formula::wave2_math_fin` |
+| Trig | `SIN`, `COS`, `TAN` | `formula::wave2_math_fin` |
 
 ## Upcoming Waves
 

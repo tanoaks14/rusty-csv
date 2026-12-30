@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::ai::{explain_formula, nl_to_formula, suggest_cleaning};
 use crate::analytics::{column_numbers, pivot_sum, sheet_to_json, sheet_to_tsv, sparkline};
+use crate::analytics_ext::{export_html, render_bar_chart};
 use crate::diff::{diff_sheets, format_diff};
 use crate::domain::data_ops::remove_duplicates;
 use crate::error::{AppError, AppResult};
@@ -12,6 +13,7 @@ use crate::grid::{GridView, render_grid};
 use crate::ops::load_sheet;
 use crate::quality::{format_profile, profile_sheet};
 use crate::recipe::{parse_recipe, replay_recipe};
+use crate::solver::goal_seek;
 
 /// Execute extended subcommands (`pivot`, `spark`, `dedup`, `export`, `ai`,
 /// `diff`, `profile`, `recipe`).
@@ -21,6 +23,16 @@ pub(crate) fn run_extra(cmd: &str, args: &[String]) -> AppResult<String> {
         "spark" => run_spark(args),
         "dedup" => run_dedup(args),
         "export" => run_export(args),
+        "chart" => {
+            let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+            render_bar_chart(
+                &sheet,
+                req(args, 1, "label_col")?,
+                req(args, 2, "val_col")?,
+                24,
+            )
+        }
+        "goalseek" => run_goalseek(args),
         "ai" => run_ai(args),
         "diff" => {
             let old = load_sheet(Path::new(req(args, 0, "old_file")?))?;
@@ -51,6 +63,31 @@ pub(crate) fn run_extra(cmd: &str, args: &[String]) -> AppResult<String> {
     }
 }
 
+fn run_goalseek(args: &[String]) -> AppResult<String> {
+    let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+    let target = req(args, 3, "target")?
+        .parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite())
+        .ok_or_else(|| AppError::InvalidInput("target must be finite number".to_owned()))?;
+    let guess = args
+        .get(4)
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|n| n.is_finite())
+        .unwrap_or(1.0);
+    let res = goal_seek(
+        &sheet,
+        req(args, 1, "input_cell")?,
+        req(args, 2, "formula_cell")?,
+        target,
+        guess,
+    )?;
+    Ok(format!(
+        "value={:.6} output={:.6} iterations={} converged={}\n",
+        res.value, res.output, res.iterations, res.converged
+    ))
+}
+
 fn run_pivot(args: &[String]) -> AppResult<String> {
     let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
     let pivot = pivot_sum(&sheet, req(args, 1, "group_col")?, req(args, 2, "val_col")?)?;
@@ -79,8 +116,9 @@ fn run_export(args: &[String]) -> AppResult<String> {
     match req(args, 1, "format")?.to_ascii_lowercase().as_str() {
         "json" => Ok(sheet_to_json(&sheet)),
         "tsv" => Ok(sheet_to_tsv(&sheet)),
+        "html" => Ok(export_html(&sheet, "rusty-csv report")),
         other => Err(AppError::InvalidInput(format!(
-            "unsupported export format '{other}' (use json or tsv)"
+            "unsupported export format '{other}' (use json, tsv, or html)"
         ))),
     }
 }

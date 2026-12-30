@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod analytics;
+pub mod analytics_ext;
 pub mod cli;
 mod cli_extra;
 pub mod compute;
@@ -10,9 +11,11 @@ pub mod error;
 pub mod formula;
 pub mod grid;
 pub mod ops;
+pub mod ops_ext;
 pub mod quality;
 pub mod recipe;
 pub mod shell;
+pub mod solver;
 pub mod storage;
 pub mod tui;
 

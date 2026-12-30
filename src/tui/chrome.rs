@@ -71,7 +71,22 @@ pub(crate) fn draw_status_bar(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
             let (before, after) = app.input.split_at_cursor();
             format!("/{before}▌{after}")
         }
-        Mode::Edit => " ENTER save+down | TAB save+right | ←/→ cursor | ESC cancel ".to_owned(),
+        Mode::Edit => {
+            if app.input.text.starts_with('=') {
+                let hints =
+                    crate::formula::suggest_completions(&app.input.text, app.sheet.headers());
+                if hints.is_empty() {
+                    " ENTER save+down | TAB save+right | ←/→ cursor | ESC cancel ".to_owned()
+                } else {
+                    format!(
+                        " [{}]  |  ENTER save+down | TAB save+right | ESC cancel ",
+                        hints.join(" ")
+                    )
+                }
+            } else {
+                " ENTER save+down | TAB save+right | ←/→ cursor | ESC cancel ".to_owned()
+            }
+        }
         Mode::Help | Mode::Stats | Mode::Info => " ESC / ENTER / Click close ".to_owned(),
         Mode::Normal => {
             let nrows = app.sheet.nrows();

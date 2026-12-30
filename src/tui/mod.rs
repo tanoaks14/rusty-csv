@@ -8,6 +8,7 @@ mod chrome;
 mod commands;
 mod nav;
 mod render;
+pub mod selection;
 mod state;
 mod tools;
 mod tools_ai;
@@ -63,11 +64,20 @@ impl Drop for TerminalGuard {
     }
 }
 
-/// Open `path` (CSV or RCF) in the interactive full-screen spreadsheet TUI.
+/// Open `path` (CSV, RCF, or huge CSV via streaming window) in the TUI,
+/// automatically replaying any orphaned `.rcf.wal` crash-recovery log.
 pub fn run_tui(path: &Path) -> AppResult<()> {
-    let sheet = load_sheet(path)?;
+    let (mut sheet, banner) = load_sheet_with_recovery(path)?;
+    let wal_path = path.with_extension("rcf.wal");
+    let recovered = crate::storage::wal::replay_wal(&wal_path, &mut sheet).unwrap_or(0);
     let mut app = TuiApp::new(sheet, path.to_path_buf());
-    app.meta.extras.wal_path = Some(path.with_extension("rcf.wal"));
+    app.meta.extras.wal_path = Some(wal_path);
+    if recovered > 0 {
+        app.meta.dirty = true;
+        app.status = format!("Recovered {recovered} edit(s) from WAL — Ctrl+S to save");
+    } else if let Some(msg) = banner {
+        app.status = msg;
+    }
     let _guard = TerminalGuard::enter()?;
     let backend = CrosstermBackend::new(io::stdout());
     let mut terminal = Terminal::new(backend)
@@ -99,6 +109,36 @@ pub fn run_tui(path: &Path) -> AppResult<()> {
         }
     }
     Ok(())
+}
+
+fn load_sheet_with_recovery(
+    path: &Path,
+) -> AppResult<(crate::domain::sheet::Sheet, Option<String>)> {
+    match load_sheet(path) {
+        Ok(sheet) => Ok((sheet, None)),
+        Err(err) if err.to_string().contains("interactive limit") => {
+            let win = crate::storage::stream_csv::read_csv_window(path, 0, 5_000)?;
+            let mut rows = Vec::with_capacity(win.rows.len());
+            for raw_row in win.rows {
+                rows.push(
+                    raw_row
+                        .into_iter()
+                        .map(|s| crate::domain::sheet::Sheet::parse_input(&s))
+                        .collect(),
+                );
+            }
+            let msg = format!(
+                "Streaming preview: first {} of {} rows",
+                rows.len(),
+                win.total_rows
+            );
+            Ok((
+                crate::domain::sheet::Sheet::new(win.headers, rows),
+                Some(msg),
+            ))
+        }
+        Err(err) => Err(err),
+    }
 }
 
 fn handle_event(app: &mut TuiApp) -> AppResult<()> {
