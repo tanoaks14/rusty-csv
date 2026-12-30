@@ -88,6 +88,10 @@ pub enum Expr {
     },
     /// A cell reference resolved through the evaluation context.
     Cell(CellRef),
+    /// A function call: `name` is upper-cased; `args` may include ranges.
+    Call { name: String, args: Vec<Expr> },
+    /// An inclusive same-column cell range such as `A1:A10`.
+    Range { start: CellRef, end: CellRef },
 }
 
 /// A formula error, surfaced as a typed value that propagates through the AST
@@ -100,6 +104,8 @@ pub enum FormulaError {
     ValueError,
     /// Invalid or unresolvable cell reference — Excel's `#REF!`.
     RefError,
+    /// Unknown function name — Excel's `#NAME?`.
+    NameError,
 }
 
 /// The typed result of evaluating a formula.

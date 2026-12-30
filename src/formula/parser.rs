@@ -1,12 +1,16 @@
 //! Recursive-descent parser: tokens -> expression AST.
 //!
-//! Grammar (standard arithmetic precedence):
+//! Grammar (comparison binds loosest, then arithmetic, then atoms):
 //!
 //! ```text
-//! expr    := term (('+' | '-') term)*
+//! cmp     := add (('=' | '<>' | '<' | '>' | '<=' | '>=') add)*
+//! add     := term (('+' | '-') term)*
 //! term    := factor (('*' | '/') factor)*
 //! factor  := '-' factor | primary
-//! primary := NUMBER | '(' expr ')'
+//! primary := NUMBER | TRUE | FALSE | range | call | '(' cmp ')'
+//! range   := cellref ':' cellref
+//! call    := IDENT '(' [cmp (',' cmp)*] ')'
+//! cellref := LETTERS DIGITS
 //! ```
 
 use crate::domain::formula::{BinaryOp, CellRef, ComparisonOp, Expr};
@@ -122,12 +126,15 @@ impl<'a> Parser<'a> {
             Token::Number(n) => Ok(Expr::Number(*n)),
             Token::True => Ok(Expr::Bool(true)),
             Token::False => Ok(Expr::Bool(false)),
-            Token::CellRef(text) => match CellRef::parse(text) {
-                Some(reference) => Ok(Expr::Cell(reference)),
-                None => Err(AppError::InvalidInput(format!(
-                    "invalid cell reference '{text}' in formula"
-                ))),
-            },
+            Token::CellRef(text) => self.parse_cell_or_range(text),
+            Token::Ident(name) => {
+                if !matches!(self.peek(), Some(Token::LParen)) {
+                    return Err(AppError::InvalidInput(format!(
+                        "unknown identifier '{name}' in formula"
+                    )));
+                }
+                self.parse_call(name)
+            }
             Token::LParen => {
                 let inner = self.parse_cmp()?;
                 match self.advance()? {
@@ -136,8 +143,55 @@ impl<'a> Parser<'a> {
                 }
             }
             _ => Err(AppError::InvalidInput(
-                "expected a number, '(', TRUE or FALSE in formula".to_owned(),
+                "expected a number, '(', TRUE, FALSE or a function name in formula".to_owned(),
             )),
+        }
+    }
+
+    /// Parse a cell reference, extending it to `start:end` when a `:` follows.
+    fn parse_cell_or_range(&mut self, text: &str) -> AppResult<Expr> {
+        let start = CellRef::parse(text).ok_or_else(|| {
+            AppError::InvalidInput(format!("invalid cell reference '{text}' in formula"))
+        })?;
+        if !matches!(self.peek(), Some(Token::Colon)) {
+            return Ok(Expr::Cell(start));
+        }
+        self.pos += 1;
+        let Token::CellRef(end_text) = self.advance()? else {
+            return Err(AppError::InvalidInput(
+                "expected a cell reference after ':' in formula".to_owned(),
+            ));
+        };
+        let end = CellRef::parse(end_text).ok_or_else(|| {
+            AppError::InvalidInput(format!("invalid cell reference '{end_text}' in formula"))
+        })?;
+        Ok(Expr::Range { start, end })
+    }
+
+    /// Parse a function call; the opening `(` has already been verified.
+    fn parse_call(&mut self, name: &str) -> AppResult<Expr> {
+        self.advance()?;
+        let mut args = Vec::new();
+        if !matches!(self.peek(), Some(Token::RParen)) {
+            loop {
+                args.push(self.parse_cmp()?);
+                match self.peek() {
+                    Some(Token::Comma) => self.pos += 1,
+                    Some(Token::RParen) => break,
+                    _ => {
+                        return Err(AppError::InvalidInput(
+                            "expected ',' or ')' in formula".to_owned(),
+                        ));
+                    }
+                }
+            }
+        }
+        match self.advance()? {
+            Token::RParen => Ok(Expr::Call {
+                name: name.to_ascii_uppercase(),
+                args,
+            }),
+            _ => Err(AppError::InvalidInput("expected ')' in formula".to_owned())),
         }
     }
 }
@@ -302,5 +356,105 @@ mod tests {
             })
         );
         Ok(())
+    }
+
+    #[test]
+    fn parses_range() -> AppResult<()> {
+        assert_eq!(
+            ast("A1:A3")?,
+            Expr::Range {
+                start: CellRef {
+                    column: "A".to_owned(),
+                    row: 1,
+                },
+                end: CellRef {
+                    column: "A".to_owned(),
+                    row: 3,
+                },
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn parses_function_call_over_range() -> AppResult<()> {
+        assert_eq!(
+            ast("SUM(A1:A3)")?,
+            Expr::Call {
+                name: "SUM".to_owned(),
+                args: vec![Expr::Range {
+                    start: CellRef {
+                        column: "A".to_owned(),
+                        row: 1,
+                    },
+                    end: CellRef {
+                        column: "A".to_owned(),
+                        row: 3,
+                    },
+                }],
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn parses_nested_call_and_scalar_args() -> AppResult<()> {
+        assert_eq!(
+            ast("SUM(SUM(A1), 2)")?,
+            Expr::Call {
+                name: "SUM".to_owned(),
+                args: vec![
+                    Expr::Call {
+                        name: "SUM".to_owned(),
+                        args: vec![Expr::Cell(CellRef {
+                            column: "A".to_owned(),
+                            row: 1,
+                        })],
+                    },
+                    Expr::Number(2.0),
+                ],
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn parses_call_with_no_args() -> AppResult<()> {
+        assert_eq!(
+            ast("AVERAGE()")?,
+            Expr::Call {
+                name: "AVERAGE".to_owned(),
+                args: vec![],
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn uppercases_function_name() -> AppResult<()> {
+        assert_eq!(
+            ast("sum(1)")?,
+            Expr::Call {
+                name: "SUM".to_owned(),
+                args: vec![Expr::Number(1.0)],
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_bare_unknown_identifier() {
+        assert!(ast("foo").is_err());
+    }
+
+    #[test]
+    fn rejects_colon_outside_range() {
+        assert!(ast("1:2").is_err());
+    }
+
+    #[test]
+    fn rejects_malformed_range() {
+        assert!(ast("A1:").is_err());
+        assert!(ast("A1:1").is_err());
     }
 }

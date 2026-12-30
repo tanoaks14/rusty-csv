@@ -6,6 +6,7 @@
 //! never panics; syntax errors are reported as [`crate::error::AppError`].
 
 mod evaluator;
+mod function;
 mod lexer;
 mod parser;
 pub mod resolver;
@@ -29,6 +30,8 @@ pub use table_resolver::TableResolver;
 /// assert!(evaluate("2 + 3 * 4").is_ok());
 /// // Division by zero is an error *value*, never a panic.
 /// assert!(evaluate("1 / 0").is_ok());
+/// // Functions aggregate their literal arguments.
+/// assert!(evaluate("SUM(1, 2, 3)").is_ok());
 /// // Malformed syntax is a parse error.
 /// assert!(evaluate("2 +").is_err());
 /// ```
@@ -155,6 +158,71 @@ mod tests {
     #[test]
     fn evaluate_cell_reference_without_context_is_ref_error() -> AppResult<()> {
         assert_eq!(evaluate("A1")?, Value::Error(FormulaError::RefError));
+        Ok(())
+    }
+
+    /// Bind `A1`..`A4` to 1.0..4.0.
+    fn cells_1_to_4() -> AppResult<MapResolver> {
+        let mut cells = MapResolver::new();
+        for (reference, value) in [("A1", 1.0), ("A2", 2.0), ("A3", 3.0), ("A4", 4.0)] {
+            cells.insert(reference, Value::Number(value))?;
+        }
+        Ok(cells)
+    }
+
+    #[test]
+    fn evaluates_sum_over_range() -> AppResult<()> {
+        let cells = cells_1_to_4()?;
+        assert_eq!(evaluate_with("SUM(A1:A4)", &cells)?, Value::Number(10.0));
+        Ok(())
+    }
+
+    #[test]
+    fn evaluates_wave_one_aggregates() -> AppResult<()> {
+        let cells = cells_1_to_4()?;
+        assert_eq!(evaluate_with("MIN(A1:A4)", &cells)?, Value::Number(1.0));
+        assert_eq!(evaluate_with("MAX(A1:A4)", &cells)?, Value::Number(4.0));
+        assert_eq!(evaluate_with("COUNT(A1:A4)", &cells)?, Value::Number(4.0));
+        assert_eq!(evaluate_with("AVERAGE(A1:A4)", &cells)?, Value::Number(2.5));
+        Ok(())
+    }
+
+    #[test]
+    fn function_names_are_case_insensitive() -> AppResult<()> {
+        let cells = cells_1_to_4()?;
+        assert_eq!(evaluate_with("sum(A1:A2)", &cells)?, Value::Number(3.0));
+        Ok(())
+    }
+
+    #[test]
+    fn unknown_function_is_name_error() -> AppResult<()> {
+        assert_eq!(evaluate("FOO(1)")?, Value::Error(FormulaError::NameError));
+        Ok(())
+    }
+
+    #[test]
+    fn average_without_numbers_is_div_zero() -> AppResult<()> {
+        assert_eq!(
+            evaluate("AVERAGE()")?,
+            Value::Error(FormulaError::DivByZero)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn bare_range_is_value_error() -> AppResult<()> {
+        assert_eq!(evaluate("A1:A3")?, Value::Error(FormulaError::ValueError));
+        Ok(())
+    }
+
+    #[test]
+    fn nested_function_calls() -> AppResult<()> {
+        let cells = cells_1_to_4()?;
+        // SUM(SUM(A1:A2), A3) = (1 + 2) + 3 = 6
+        assert_eq!(
+            evaluate_with("SUM(SUM(A1:A2), A3)", &cells)?,
+            Value::Number(6.0)
+        );
         Ok(())
     }
 }

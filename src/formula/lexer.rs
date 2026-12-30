@@ -25,6 +25,11 @@ pub(crate) enum Token {
     False,
     /// An A1-style cell reference, held as its raw source text (e.g. `"A1"`).
     CellRef(String),
+    Colon,
+    Comma,
+    /// An identifier that is not `TRUE`/`FALSE` or a cell reference — a
+    /// function-name candidate, held as its raw source text (e.g. `"SUM"`).
+    Ident(String),
 }
 
 /// Split `src` into tokens, skipping whitespace.
@@ -41,7 +46,7 @@ pub(crate) fn lex(src: &str) -> AppResult<Vec<Token>> {
         }
         match c {
             '0'..='9' | '.' => tokens.push(lex_number(&mut chars)?),
-            'a'..='z' | 'A'..='Z' => tokens.push(lex_ident(&mut chars)?),
+            'a'..='z' | 'A'..='Z' => tokens.push(lex_ident(&mut chars)),
             '<' | '>' => tokens.push(lex_relational(&mut chars)?),
             _ => {
                 let tok = op_token(c).ok_or_else(|| {
@@ -66,6 +71,8 @@ fn op_token(c: char) -> Option<Token> {
         '=' => Some(Token::Eq),
         '(' => Some(Token::LParen),
         ')' => Some(Token::RParen),
+        ':' => Some(Token::Colon),
+        ',' => Some(Token::Comma),
         _ => None,
     }
 }
@@ -124,8 +131,8 @@ fn lex_number(chars: &mut Peekable<Chars<'_>>) -> AppResult<Token> {
 /// Consume a run of ASCII letters. If the letters are immediately followed by
 /// a digit, the whole run is an A1-style cell reference (digits consumed too);
 /// otherwise `TRUE`/`FALSE` (case-insensitive) map to boolean literals and
-/// anything else is an error.
-fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> AppResult<Token> {
+/// anything else becomes a [`Token::Ident`] (a function-name candidate).
+fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> Token {
     let mut text = String::new();
     while let Some(&c) = chars.peek() {
         if c.is_ascii_alphabetic() {
@@ -145,16 +152,14 @@ fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> AppResult<Token> {
         }
     }
     if text.len() > digit_start {
-        return Ok(Token::CellRef(text));
+        return Token::CellRef(text);
     }
     if text.eq_ignore_ascii_case("TRUE") {
-        Ok(Token::True)
+        Token::True
     } else if text.eq_ignore_ascii_case("FALSE") {
-        Ok(Token::False)
+        Token::False
     } else {
-        Err(AppError::InvalidInput(format!(
-            "unknown identifier '{text}' in formula"
-        )))
+        Token::Ident(text)
     }
 }
 
@@ -246,8 +251,38 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unknown_identifier() {
-        assert!(lex("foo").is_err());
+    fn lexes_unknown_identifier_as_ident() -> AppResult<()> {
+        assert_eq!(lex("foo")?, vec![Token::Ident("foo".to_owned())]);
+        Ok(())
+    }
+
+    #[test]
+    fn lexes_colon_and_comma() -> AppResult<()> {
+        assert_eq!(
+            lex("A1:B2,3")?,
+            vec![
+                Token::CellRef("A1".to_owned()),
+                Token::Colon,
+                Token::CellRef("B2".to_owned()),
+                Token::Comma,
+                Token::Number(3.0),
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn lexes_function_name_as_ident() -> AppResult<()> {
+        assert_eq!(
+            lex("SUM(A1)")?,
+            vec![
+                Token::Ident("SUM".to_owned()),
+                Token::LParen,
+                Token::CellRef("A1".to_owned()),
+                Token::RParen,
+            ]
+        );
+        Ok(())
     }
 
     #[test]

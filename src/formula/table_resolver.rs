@@ -195,4 +195,13 @@ mod tests {
         assert_eq!(evaluate_with("A1 + B2", &resolver)?, Value::Number(12.5));
         Ok(())
     }
+
+    #[test]
+    fn evaluates_sum_over_table_range() -> AppResult<()> {
+        let table = sample_table()?;
+        let resolver = TableResolver::new(&table);
+        // A1:A3 = 10 + 20 + 30 = 60
+        assert_eq!(evaluate_with("SUM(A1:A3)", &resolver)?, Value::Number(60.0));
+        Ok(())
+    }
 }

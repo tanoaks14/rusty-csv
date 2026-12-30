@@ -5,7 +5,8 @@
 
 use std::cmp::Ordering;
 
-use crate::domain::formula::{BinaryOp, ComparisonOp, Expr, FormulaError, Value};
+use crate::domain::formula::{BinaryOp, CellRef, ComparisonOp, Expr, FormulaError, Value};
+use crate::formula::function;
 use crate::formula::resolver::{NoResolver, Resolver};
 
 /// Evaluate `expr` with no cell-resolution context (every cell is `#REF!`).
@@ -22,6 +23,10 @@ pub(crate) fn eval_with(expr: &Expr, resolver: &dyn Resolver) -> Value {
             Some(value) => value,
             None => Value::Error(FormulaError::RefError),
         },
+        Expr::Call { name, args } => eval_call(name, args, resolver),
+        // A bare range is not a scalar value; ranges are only meaningful as
+        // function arguments.
+        Expr::Range { .. } => Value::Error(FormulaError::ValueError),
         Expr::Negate(operand) => match eval_with(operand, resolver) {
             Value::Number(n) => Value::Number(-n),
             Value::Error(e) => Value::Error(e),
@@ -46,6 +51,71 @@ pub(crate) fn eval_with(expr: &Expr, resolver: &dyn Resolver) -> Value {
             }
         }
     }
+}
+
+/// Evaluate a function call: flatten every argument to numeric values, then
+/// dispatch to the function registry. Unknown names yield `#NAME?`.
+fn eval_call(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Value {
+    let mut numbers = Vec::new();
+    for arg in args {
+        if let Err(error) = flatten_arg(arg, resolver, &mut numbers) {
+            return Value::Error(error);
+        }
+    }
+    match function::call(name, &numbers) {
+        Some(value) => value,
+        None => Value::Error(FormulaError::NameError),
+    }
+}
+
+/// Contribute `arg` to `numbers`. A range expands to its per-cell values
+/// (same column only; reversed endpoints are normalized); any other argument
+/// evaluates to a scalar. Numbers are kept, booleans and unresolvable cells
+/// are skipped (Excel ignores non-numeric arguments to these aggregates), and
+/// errors propagate.
+fn flatten_arg(
+    arg: &Expr,
+    resolver: &dyn Resolver,
+    numbers: &mut Vec<f64>,
+) -> Result<(), FormulaError> {
+    match arg {
+        Expr::Range { start, end } => flatten_range(start, end, resolver, numbers),
+        other => match eval_with(other, resolver) {
+            Value::Number(n) => {
+                numbers.push(n);
+                Ok(())
+            }
+            Value::Error(e) => Err(e),
+            Value::Bool(_) => Ok(()),
+        },
+    }
+}
+
+/// Expand a same-column range into its resolvable numeric cells.
+fn flatten_range(
+    start: &CellRef,
+    end: &CellRef,
+    resolver: &dyn Resolver,
+    numbers: &mut Vec<f64>,
+) -> Result<(), FormulaError> {
+    if start.column != end.column {
+        return Err(FormulaError::RefError);
+    }
+    let lo = start.row.min(end.row);
+    let hi = start.row.max(end.row);
+    let mut reference = CellRef {
+        column: start.column.clone(),
+        row: lo,
+    };
+    for row in lo..=hi {
+        reference.row = row;
+        match resolver.resolve(&reference) {
+            Some(Value::Number(n)) => numbers.push(n),
+            Some(Value::Error(e)) => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn apply_binary(op: &BinaryOp, a: f64, b: f64) -> Value {
@@ -209,6 +279,127 @@ mod tests {
                 row: 1,
             })),
             rhs: Box::new(Expr::Number(1.0)),
+        };
+        assert_eq!(eval_with(&expr, &resolver), Value::Number(6.0));
+        Ok(())
+    }
+
+    /// Build `SUM(start:end)` over column `A`.
+    fn sum_range(start_row: u32, end_row: u32) -> Expr {
+        Expr::Call {
+            name: "SUM".to_owned(),
+            args: vec![Expr::Range {
+                start: CellRef {
+                    column: "A".to_owned(),
+                    row: start_row,
+                },
+                end: CellRef {
+                    column: "A".to_owned(),
+                    row: end_row,
+                },
+            }],
+        }
+    }
+
+    #[test]
+    fn sum_over_range_via_resolver() -> AppResult<()> {
+        let mut resolver = MapResolver::new();
+        resolver.insert("A1", Value::Number(1.0))?;
+        resolver.insert("A2", Value::Number(2.0))?;
+        resolver.insert("A3", Value::Number(3.0))?;
+        assert_eq!(eval_with(&sum_range(1, 3), &resolver), Value::Number(6.0));
+        Ok(())
+    }
+
+    #[test]
+    fn reversed_range_is_normalized() -> AppResult<()> {
+        let mut resolver = MapResolver::new();
+        resolver.insert("A1", Value::Number(1.0))?;
+        resolver.insert("A2", Value::Number(2.0))?;
+        assert_eq!(eval_with(&sum_range(2, 1), &resolver), Value::Number(3.0));
+        Ok(())
+    }
+
+    #[test]
+    fn unresolvable_and_bool_cells_are_skipped() -> AppResult<()> {
+        let mut resolver = MapResolver::new();
+        resolver.insert("A1", Value::Number(1.0))?;
+        resolver.insert("A2", Value::Bool(true))?;
+        // A3 absent -> skipped.
+        assert_eq!(eval_with(&sum_range(1, 3), &resolver), Value::Number(1.0));
+        Ok(())
+    }
+
+    #[test]
+    fn error_inside_range_propagates() -> AppResult<()> {
+        let mut resolver = MapResolver::new();
+        resolver.insert("A1", Value::Error(FormulaError::DivByZero))?;
+        assert_eq!(
+            eval_with(&sum_range(1, 2), &resolver),
+            Value::Error(FormulaError::DivByZero)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn cross_column_range_is_ref_error() {
+        let expr = Expr::Call {
+            name: "SUM".to_owned(),
+            args: vec![Expr::Range {
+                start: CellRef {
+                    column: "A".to_owned(),
+                    row: 1,
+                },
+                end: CellRef {
+                    column: "B".to_owned(),
+                    row: 2,
+                },
+            }],
+        };
+        assert_eq!(
+            eval_with(&expr, &NoResolver),
+            Value::Error(FormulaError::RefError)
+        );
+    }
+
+    #[test]
+    fn unknown_function_is_name_error() {
+        let expr = Expr::Call {
+            name: "FOO".to_owned(),
+            args: vec![Expr::Number(1.0)],
+        };
+        assert_eq!(eval(&expr), Value::Error(FormulaError::NameError));
+    }
+
+    #[test]
+    fn bare_range_is_value_error() {
+        let expr = Expr::Range {
+            start: CellRef {
+                column: "A".to_owned(),
+                row: 1,
+            },
+            end: CellRef {
+                column: "A".to_owned(),
+                row: 3,
+            },
+        };
+        assert_eq!(eval(&expr), Value::Error(FormulaError::ValueError));
+    }
+
+    #[test]
+    fn nested_calls_flatten() -> AppResult<()> {
+        let mut resolver = MapResolver::new();
+        resolver.insert("A1", Value::Number(1.0))?;
+        resolver.insert("A2", Value::Number(2.0))?;
+        let expr = Expr::Call {
+            name: "SUM".to_owned(),
+            args: vec![
+                Expr::Call {
+                    name: "SUM".to_owned(),
+                    args: vec![sum_range(1, 2)],
+                },
+                Expr::Number(3.0),
+            ],
         };
         assert_eq!(eval_with(&expr, &resolver), Value::Number(6.0));
         Ok(())
