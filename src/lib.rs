@@ -2,6 +2,7 @@ pub mod compute;
 pub mod config;
 pub mod domain;
 pub mod error;
+pub mod formula;
 pub mod storage;
 
 pub use config::Config;

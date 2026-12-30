@@ -4,6 +4,7 @@
 //! `arch-diff.py --check-layers` in every gate run.
 
 pub mod cell;
+pub mod formula;
 pub mod predicate;
 pub mod schema;
 pub mod table;
