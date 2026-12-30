@@ -9,10 +9,12 @@ mod evaluator;
 mod lexer;
 mod parser;
 pub mod resolver;
+mod table_resolver;
 
 use crate::domain::formula::Value;
 use crate::error::AppResult;
 pub use resolver::{MapResolver, NoResolver, Resolver};
+pub use table_resolver::TableResolver;
 
 /// Parse and evaluate the formula in `src`.
 ///
