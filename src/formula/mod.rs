@@ -5,16 +5,19 @@
 //! Evaluation errors such as division by zero are typed values that propagate,
 //! never panics; syntax errors are reported as [`crate::error::AppError`].
 
+mod builtins;
 mod evaluator;
 mod function;
 mod lexer;
 mod parser;
 pub mod resolver;
+mod sheet_eval;
 mod table_resolver;
 
 use crate::domain::formula::Value;
 use crate::error::AppResult;
 pub use resolver::{MapResolver, NoResolver, Resolver};
+pub use sheet_eval::{SheetResolver, eval_sheet_all, eval_sheet_formula, format_value};
 pub use table_resolver::TableResolver;
 
 /// Parse and evaluate the formula in `src`.
@@ -288,6 +291,33 @@ mod tests {
             evaluate_with("A1 * 2", &cells)?,
             Value::Error(FormulaError::ValueError)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn evaluates_logical_functions_end_to_end() -> AppResult<()> {
+        assert_eq!(
+            evaluate("IF(1 < 2, \"yes\", \"no\")")?,
+            Value::Text("yes".to_owned())
+        );
+        assert_eq!(evaluate("IF(1 = 1, 10, 1 / 0)")?, Value::Number(10.0));
+        assert_eq!(evaluate("IFERROR(1 / 0, 0)")?, Value::Number(0.0));
+        assert_eq!(evaluate("AND(TRUE, 2 > 1)")?, Value::Bool(true));
+        assert_eq!(evaluate("OR(FALSE, 1 = 2)")?, Value::Bool(false));
+        assert_eq!(evaluate("NOT(1 = 2)")?, Value::Bool(true));
+        Ok(())
+    }
+
+    #[test]
+    fn evaluates_wave_one_builtins_end_to_end() -> AppResult<()> {
+        assert_eq!(evaluate("YEAR(DATE(2025, 13, 1))")?, Value::Number(2026.0));
+        assert_eq!(evaluate("ROUND(1.23456, 2)")?, Value::Number(1.23));
+        assert_eq!(evaluate("ABS(-7)")?, Value::Number(7.0));
+        assert_eq!(
+            evaluate("LEFT(\"spreadsheet\", 6)")?,
+            Value::Text("spread".to_owned())
+        );
+        assert_eq!(evaluate("MEDIAN(9, 1, 5)")?, Value::Number(5.0));
         Ok(())
     }
 }

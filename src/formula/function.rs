@@ -8,6 +8,7 @@
 //! yield `None`, which the evaluator surfaces as `#NAME?`.
 
 use crate::domain::formula::{FormulaError, Value};
+use crate::formula::builtins;
 
 /// Evaluate the function call `name` over the flattened `args`.
 ///
@@ -21,7 +22,39 @@ pub(crate) fn call(name: &str, args: &[Value]) -> Option<Value> {
         "LOWER" => Some(unary_text(args, lower_of)),
         "TRIM" => Some(unary_text(args, trim_of)),
         "CONCAT" => Some(concat_of(args)),
-        _ => None,
+        "AND" => Some(fold_logic(args, true, |acc, b| acc && b)),
+        "OR" => Some(fold_logic(args, false, |acc, b| acc || b)),
+        "NOT" => Some(not_of(args)),
+        _ => builtins::call(name, args),
+    }
+}
+
+/// Coerce booleans and numbers to logical truth; text/dates are skipped in
+/// variadic `AND`/`OR`. Returns `#VALUE!` when no logical value is present.
+fn fold_logic(args: &[Value], init: bool, op: fn(bool, bool) -> bool) -> Value {
+    let mut acc = init;
+    let mut seen = false;
+    for arg in args {
+        let flag = match arg {
+            Value::Bool(b) => *b,
+            Value::Number(n) => *n != 0.0,
+            _ => continue,
+        };
+        acc = op(acc, flag);
+        seen = true;
+    }
+    if seen {
+        Value::Bool(acc)
+    } else {
+        Value::Error(FormulaError::ValueError)
+    }
+}
+
+fn not_of(args: &[Value]) -> Value {
+    match args {
+        [Value::Bool(b)] => Value::Bool(!b),
+        [Value::Number(n)] => Value::Bool(*n == 0.0),
+        _ => Value::Error(FormulaError::ValueError),
     }
 }
 
@@ -40,7 +73,7 @@ fn aggregate(name: &str, args: &[Value]) -> Value {
 }
 
 /// The numeric subset of `args` (Excel aggregates ignore text and booleans).
-fn numbers_of(args: &[Value]) -> Vec<f64> {
+pub(crate) fn numbers_of(args: &[Value]) -> Vec<f64> {
     args.iter()
         .filter_map(|value| match value {
             Value::Number(n) => Some(*n),
@@ -92,7 +125,7 @@ fn unary_text(args: &[Value], f: fn(&str) -> Value) -> Value {
 /// booleans render as `TRUE`/`FALSE`. Dates have no rendering yet (date
 /// formatting belongs to the UI phase), and errors never reach here (the
 /// evaluator propagates them first), so those map to `None`.
-fn to_text(value: &Value) -> Option<String> {
+pub(crate) fn to_text(value: &Value) -> Option<String> {
     match value {
         Value::Text(text) => Some(text.clone()),
         Value::Bool(true) => Some("TRUE".to_owned()),
@@ -292,6 +325,32 @@ mod tests {
         // Date-to-text formatting is deferred, so text functions reject dates.
         assert_eq!(
             call("LEN", &[Value::Date(25_569.0)]),
+            Some(Value::Error(FormulaError::ValueError))
+        );
+    }
+
+    #[test]
+    fn logical_and_or_not() {
+        assert_eq!(
+            call("AND", &[Value::Bool(true), Value::Bool(true)]),
+            Some(Value::Bool(true))
+        );
+        assert_eq!(
+            call("AND", &[Value::Bool(true), Value::Number(0.0)]),
+            Some(Value::Bool(false))
+        );
+        assert_eq!(
+            call("OR", &[Value::Bool(false), Value::Number(2.0)]),
+            Some(Value::Bool(true))
+        );
+        assert_eq!(
+            call("OR", &[]),
+            Some(Value::Error(FormulaError::ValueError))
+        );
+        assert_eq!(call("NOT", &[Value::Bool(false)]), Some(Value::Bool(true)));
+        assert_eq!(call("NOT", &[Value::Number(0.0)]), Some(Value::Bool(true)));
+        assert_eq!(
+            call("NOT", &[Value::Bool(true), Value::Bool(false)]),
             Some(Value::Error(FormulaError::ValueError))
         );
     }

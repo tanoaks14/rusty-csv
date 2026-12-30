@@ -46,9 +46,16 @@ pub(crate) fn eval_with(expr: &Expr, resolver: &dyn Resolver) -> Value {
     }
 }
 
-/// Evaluate a function call: flatten every argument to resolved values, then
-/// dispatch to the function registry. Unknown names yield `#NAME?`.
+/// Evaluate a function call: handle short-circuit logical forms (`IF`,
+/// `IFERROR`) before flattening arguments; otherwise flatten every argument to
+/// resolved values and dispatch to the function registry. Unknown names yield
+/// `#NAME?`.
 fn eval_call(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Value {
+    match name {
+        "IF" => return eval_if(args, resolver),
+        "IFERROR" => return eval_iferror(args, resolver),
+        _ => {}
+    }
     let mut values = Vec::new();
     for arg in args {
         if let Err(error) = flatten_arg(arg, resolver, &mut values) {
@@ -58,6 +65,38 @@ fn eval_call(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Value {
     match function::call(name, &values) {
         Some(value) => value,
         None => Value::Error(FormulaError::NameError),
+    }
+}
+
+/// Short-circuit `IF(cond, then_expr[, else_expr])`.
+fn eval_if(args: &[Expr], resolver: &dyn Resolver) -> Value {
+    if args.len() != 2 && args.len() != 3 {
+        return Value::Error(FormulaError::ValueError);
+    }
+    let cond = match eval_with(&args[0], resolver) {
+        Value::Bool(b) => b,
+        Value::Number(n) => n != 0.0,
+        Value::Error(e) => return Value::Error(e),
+        _ => return Value::Error(FormulaError::ValueError),
+    };
+    if cond {
+        eval_with(&args[1], resolver)
+    } else if args.len() == 3 {
+        eval_with(&args[2], resolver)
+    } else {
+        Value::Bool(false)
+    }
+}
+
+/// Short-circuit `IFERROR(expr, fallback)`: returns `fallback` only when
+/// `expr` evaluates to a [`Value::Error`].
+fn eval_iferror(args: &[Expr], resolver: &dyn Resolver) -> Value {
+    if args.len() != 2 {
+        return Value::Error(FormulaError::ValueError);
+    }
+    match eval_with(&args[0], resolver) {
+        Value::Error(_) => eval_with(&args[1], resolver),
+        other => other,
     }
 }
 
@@ -460,5 +499,70 @@ mod tests {
     fn text_in_negation_is_value_error() {
         let expr = Expr::Negate(Box::new(Expr::Text("a".to_owned())));
         assert_eq!(eval(&expr), Value::Error(FormulaError::ValueError));
+    }
+
+    #[test]
+    fn if_short_circuits_untaken_branch() {
+        let expr = Expr::Call {
+            name: "IF".to_owned(),
+            args: vec![
+                Expr::Bool(true),
+                Expr::Number(42.0),
+                Expr::Binary {
+                    op: BinaryOp::Divide,
+                    lhs: Box::new(Expr::Number(1.0)),
+                    rhs: Box::new(Expr::Number(0.0)),
+                },
+            ],
+        };
+        assert_eq!(eval(&expr), Value::Number(42.0));
+    }
+
+    #[test]
+    fn if_two_args_defaults_false() {
+        let expr = Expr::Call {
+            name: "IF".to_owned(),
+            args: vec![Expr::Bool(false), Expr::Number(1.0)],
+        };
+        assert_eq!(eval(&expr), Value::Bool(false));
+    }
+
+    #[test]
+    fn if_propagates_condition_error() {
+        let expr = Expr::Call {
+            name: "IF".to_owned(),
+            args: vec![
+                Expr::Binary {
+                    op: BinaryOp::Divide,
+                    lhs: Box::new(Expr::Number(1.0)),
+                    rhs: Box::new(Expr::Number(0.0)),
+                },
+                Expr::Number(1.0),
+                Expr::Number(2.0),
+            ],
+        };
+        assert_eq!(eval(&expr), Value::Error(FormulaError::DivByZero));
+    }
+
+    #[test]
+    fn iferror_catches_and_passes_through() {
+        let caught = Expr::Call {
+            name: "IFERROR".to_owned(),
+            args: vec![
+                Expr::Binary {
+                    op: BinaryOp::Divide,
+                    lhs: Box::new(Expr::Number(1.0)),
+                    rhs: Box::new(Expr::Number(0.0)),
+                },
+                Expr::Number(99.0),
+            ],
+        };
+        assert_eq!(eval(&caught), Value::Number(99.0));
+
+        let ok = Expr::Call {
+            name: "IFERROR".to_owned(),
+            args: vec![Expr::Number(7.0), Expr::Number(99.0)],
+        };
+        assert_eq!(eval(&ok), Value::Number(7.0));
     }
 }
