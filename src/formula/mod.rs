@@ -290,4 +290,18 @@ mod tests {
         );
         Ok(())
     }
+
+    #[test]
+    fn evaluates_logical_functions_end_to_end() -> AppResult<()> {
+        assert_eq!(
+            evaluate("IF(1 < 2, \"yes\", \"no\")")?,
+            Value::Text("yes".to_owned())
+        );
+        assert_eq!(evaluate("IF(1 = 1, 10, 1 / 0)")?, Value::Number(10.0));
+        assert_eq!(evaluate("IFERROR(1 / 0, 0)")?, Value::Number(0.0));
+        assert_eq!(evaluate("AND(TRUE, 2 > 1)")?, Value::Bool(true));
+        assert_eq!(evaluate("OR(FALSE, 1 = 2)")?, Value::Bool(false));
+        assert_eq!(evaluate("NOT(1 = 2)")?, Value::Bool(true));
+        Ok(())
+    }
 }
