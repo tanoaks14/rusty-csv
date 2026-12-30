@@ -207,6 +207,8 @@ pub enum Action {
     ResizeCol(isize),
     SwitchTab(usize),
     QuickPivot,
+    QuickFilter,
+    QuickFillDown,
     ReviewYes,
     ReviewNo,
     ReviewAll,

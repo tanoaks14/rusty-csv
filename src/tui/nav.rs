@@ -74,8 +74,13 @@ impl TuiApp {
         let sel = self.meta.extras.view.selection.unwrap_or_else(|| {
             Selection::single(self.viewport.cursor_col, self.viewport.cursor_row)
         });
-        self.meta.extras.view.clipboard = Some(copy_range(&self.sheet, sel));
-        self.status = format!("Copied {} — Ctrl+V to paste", self.active_ref());
+        let clip = copy_range(&self.sheet, sel);
+        crate::tui::clipboard::os_copy(&crate::tui::clipboard::format_tsv(&clip));
+        self.meta.extras.view.clipboard = Some(clip);
+        self.status = format!(
+            "Copied {} (+OS clipboard) — Ctrl+V to paste",
+            self.active_ref()
+        );
     }
 
     pub(crate) fn paste_active(&mut self) {
