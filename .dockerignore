@@ -1,0 +1,9 @@
+target
+.git
+.env
+.env.*
+*.log
+.pi-notes.md
+.pi-arch.md
+benches
+tests

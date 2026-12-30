@@ -1,0 +1,8 @@
+/target
+/pkg
+/crates/*/pkg
+/.env
+/.env.*
+*.log
+.pi-notes.md
+.pi-arch.md
