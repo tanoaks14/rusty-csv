@@ -16,8 +16,8 @@ use crate::domain::sheet::CellEntry;
 use crate::formula::format_value;
 use crate::ops::{format_summary, summarize_sheet};
 use crate::tui::chrome::{
-    ACTIVE_HDR_BG, BG, CURSOR_BG, HEADER_BG, draw_formula_bar, draw_modal, draw_status_bar,
-    help_body,
+    ACTIVE_HDR_BG, BG, HEADER_BG, cell_style, draw_formula_bar, draw_modal, draw_status_bar,
+    help_body, truncate_pad,
 };
 use crate::tui::state::{GridLayout, Mode, TuiApp};
 
@@ -26,18 +26,42 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &TuiApp) -> (usize, usize, GridLa
     let area = frame.area();
     frame.render_widget(Block::default().style(Style::default().bg(BG)), area);
 
-    let [formula_area, grid_area, status_area] = Layout::vertical([
-        Constraint::Length(3),
-        Constraint::Min(3),
-        Constraint::Length(1),
-    ])
-    .areas(area);
+    let has_tabs = app
+        .meta
+        .extras
+        .view
+        .workbook
+        .as_ref()
+        .is_some_and(|wb| wb.len() > 1);
+    let (formula_area, grid_area, status_area) = if has_tabs {
+        let [tab_area, f_area, g_area, s_area] = Layout::vertical([
+            Constraint::Length(1),
+            Constraint::Length(3),
+            Constraint::Min(3),
+            Constraint::Length(1),
+        ])
+        .areas(area);
+        crate::tui::tabs::draw_tab_bar(frame, app, tab_area);
+        (f_area, g_area, s_area)
+    } else {
+        let [f_area, g_area, s_area] = Layout::vertical([
+            Constraint::Length(3),
+            Constraint::Min(3),
+            Constraint::Length(1),
+        ])
+        .areas(area);
+        (f_area, g_area, s_area)
+    };
 
     draw_formula_bar(frame, app, formula_area);
     let (vis_rows, mut layout) = draw_grid(app, grid_area, frame.buffer_mut());
     layout.formula_bottom_y = formula_area.bottom();
     draw_status_bar(frame, app, status_area);
+    draw_active_modal(frame, app, area);
+    (vis_rows, layout.cols.len().max(1), layout)
+}
 
+fn draw_active_modal(frame: &mut Frame<'_>, app: &TuiApp, area: Rect) {
     match app.mode {
         Mode::Help => draw_modal(frame, area, "Keyboard & Mouse Shortcuts", help_body()),
         Mode::Stats => {
@@ -50,10 +74,9 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &TuiApp) -> (usize, usize, GridLa
             &app.meta.extras.modal_title,
             &app.meta.extras.modal_body,
         ),
+        Mode::CleanReview => draw_modal(frame, area, "AI Cleaning Review", &app.review_body()),
         _ => {}
     }
-    let vis_cols = layout.cols.len().max(1);
-    (vis_rows, vis_cols, layout)
 }
 
 fn draw_grid(app: &TuiApp, area: Rect, buf: &mut Buffer) -> (usize, GridLayout) {
@@ -64,7 +87,9 @@ fn draw_grid(app: &TuiApp, area: Rect, buf: &mut Buffer) -> (usize, GridLayout) 
 
     let mut cols: Vec<(usize, u16, u16)> = Vec::new();
     let mut x = area.x.saturating_add(gutter_u16);
-    for col in app.viewport.col_offset..app.sheet.ncols() {
+    let freeze = app.meta.extras.view.freeze_cols.min(app.sheet.ncols());
+    let iter_cols = (0..freeze).chain(app.viewport.col_offset.max(freeze)..app.sheet.ncols());
+    for col in iter_cols {
         let w_usize = app.col_widths.get(col).copied().unwrap_or(8) + 2;
         let w = u16::try_from(w_usize).unwrap_or(10);
         if x >= max_x {
@@ -162,90 +187,55 @@ fn draw_grid_body(app: &TuiApp, layout: &GridLayout, vis_rows: usize, buf: &mut 
         );
 
         for &(col_idx, x, w) in &layout.cols {
-            let val = app.eval_cache.get(row_idx).and_then(|r| r.get(col_idx));
-            let is_formula = matches!(app.sheet.get(col_idx, row_idx), Some(CellEntry::Formula(_)));
-            let is_cursor = row_active && col_idx == app.viewport.cursor_col;
-            let (text, right) = val.map_or_else(
-                || (String::new(), false),
-                |v| (format_value(v), matches!(v, Value::Number(_))),
-            );
-            let cf_tag = val.and_then(|v| evaluate_rules(&app.meta.extras.cond_rules, col_idx, v));
-            let is_pred = preds.contains(&(col_idx, row_idx));
-            let is_dep = deps.contains(&(col_idx, row_idx));
-            let style = cell_style(
-                val,
-                is_formula,
-                is_cursor,
-                (row_idx, cf_tag, is_pred, is_dep),
-            );
-            let inner = usize::from(w).saturating_sub(2);
-            let cell_str = format!(" {} ", truncate_pad(&text, inner, right));
-            buf.set_string(x, y, cell_str, style);
+            draw_cell(app, buf, (col_idx, row_idx, x, w, y), (preds, deps));
         }
     }
 }
 
-fn cell_style(
-    val: Option<&Value>,
-    is_formula: bool,
-    is_cursor: bool,
-    ctx: (usize, Option<FormatTag>, bool, bool),
-) -> Style {
-    let (row_idx, cf_tag, is_pred, is_dep) = ctx;
-    if is_cursor {
-        return Style::default()
-            .bg(CURSOR_BG)
-            .fg(Color::White)
-            .add_modifier(Modifier::BOLD);
-    }
-    let base_bg = if row_idx.is_multiple_of(2) {
-        BG
-    } else {
-        Color::Rgb(27, 30, 40)
-    };
-    let bg = match (cf_tag, is_pred, is_dep) {
-        (Some(FormatTag::Green), _, _) => Color::Rgb(26, 66, 44),
-        (Some(FormatTag::Red), _, _) => Color::Rgb(84, 30, 34),
-        (Some(FormatTag::Yellow), _, _) => Color::Rgb(80, 66, 22),
-        (Some(FormatTag::Blue), _, _) => Color::Rgb(28, 52, 92),
-        (None, true, _) => Color::Rgb(28, 56, 76),
-        (None, false, true) => Color::Rgb(30, 62, 46),
-        (None, false, false) => base_bg,
-    };
-    let fg = match val {
-        Some(Value::Error(_)) => {
-            return Style::default()
-                .bg(bg)
-                .fg(Color::Rgb(255, 105, 105))
-                .add_modifier(Modifier::BOLD);
-        }
-        Some(Value::Bool(_)) => Color::Rgb(240, 200, 100),
-        Some(Value::Date(_)) => Color::Rgb(190, 150, 245),
-        Some(Value::Number(_)) if is_formula => Color::Rgb(120, 225, 155),
-        Some(Value::Number(_)) => Color::Rgb(120, 195, 245),
-        _ if is_formula => Color::Rgb(120, 225, 155),
-        _ => Color::Rgb(220, 224, 236),
-    };
-    Style::default().bg(bg).fg(fg)
-}
+type CellLineage<'a> = (&'a [(usize, usize)], &'a [(usize, usize)]);
 
-fn truncate_pad(text: &str, width: usize, right_align: bool) -> String {
-    let clean = text.replace(['\n', '\r'], " ");
-    let count = clean.chars().count();
-    let trimmed = if count <= width {
-        clean
-    } else if width <= 1 {
-        clean.chars().take(width).collect()
+fn draw_cell(
+    app: &TuiApp,
+    buf: &mut Buffer,
+    pos: (usize, usize, u16, u16, u16),
+    lineage: CellLineage<'_>,
+) {
+    let (col_idx, row_idx, x, w, y) = pos;
+    let (preds, deps) = lineage;
+    let spilled = app.meta.extras.view.spills.cells.get(&(col_idx, row_idx));
+    let val = spilled.or_else(|| app.eval_cache.get(row_idx).and_then(|r| r.get(col_idx)));
+    let is_formula = matches!(app.sheet.get(col_idx, row_idx), Some(CellEntry::Formula(_)));
+    let is_cursor = row_idx == app.viewport.cursor_row && col_idx == app.viewport.cursor_col;
+    let in_sel = app
+        .meta
+        .extras
+        .view
+        .selection
+        .is_some_and(|s| s.contains(col_idx, row_idx));
+    let fmt = app.meta.extras.view.formats.get(&col_idx).copied();
+    let (text, right) = val.map_or_else(
+        || (String::new(), false),
+        |v| {
+            let rendered = fmt.map_or_else(|| format_value(v), |f| f.format_value(v, format_value));
+            (rendered, matches!(v, Value::Number(_)))
+        },
+    );
+    let cf_tag = val.and_then(|v| evaluate_rules(&app.meta.extras.cond_rules, col_idx, v));
+    let tint = if in_sel {
+        Some(FormatTag::Blue)
     } else {
-        let mut s: String = clean.chars().take(width - 1).collect();
-        s.push('…');
-        s
+        cf_tag
     };
-    if right_align {
-        format!("{trimmed:>width$}")
-    } else {
-        format!("{trimmed:<width$}")
-    }
+    let is_pred = preds.contains(&(col_idx, row_idx));
+    let is_dep = deps.contains(&(col_idx, row_idx));
+    let style = cell_style(val, is_formula, is_cursor, (row_idx, tint, is_pred, is_dep));
+    let inner = usize::from(w).saturating_sub(2);
+    buf.set_string(
+        x,
+        y,
+        format!(" {} ", truncate_pad(&text, inner, right)),
+        style,
+    );
 }
 
 #[cfg(test)]

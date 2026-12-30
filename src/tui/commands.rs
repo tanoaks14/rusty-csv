@@ -146,7 +146,22 @@ impl TuiApp {
         let dest = args
             .first()
             .map_or_else(|| self.meta.path.clone(), PathBuf::from);
-        match save_sheet(&self.sheet, &dest) {
+        let is_xlsx = dest
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"));
+        let res = if is_xlsx
+            && let Some(wb) = &self.meta.extras.view.workbook
+            && wb.len() > 1
+        {
+            self.sync_active_into_workbook();
+            match &self.meta.extras.view.workbook {
+                Some(synced) => crate::storage::xlsx::write_workbook_xlsx(&dest, synced),
+                None => save_sheet(&self.sheet, &dest),
+            }
+        } else {
+            save_sheet(&self.sheet, &dest)
+        };
+        match res {
             Ok(()) => {
                 if let Some(wal) = &self.meta.extras.wal_path {
                     let _ = truncate_wal(wal);

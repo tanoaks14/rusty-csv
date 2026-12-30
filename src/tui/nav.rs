@@ -1,8 +1,108 @@
 //! Cursor movement, scroll clamping, and mouse hit-testing for [`TuiApp`].
 
+use crate::domain::address::index_to_col;
+use crate::domain::sheet::{CellEntry, Sheet};
+use crate::formula::extract_precedents;
+use crate::storage::wal::{WalEntry, append_edit};
+use crate::tui::selection::{Selection, copy_range, paste_range};
 use crate::tui::state::TuiApp;
 
 impl TuiApp {
+    pub(crate) fn commit_edit(&mut self, text: &str) {
+        let (col, row) = (self.viewport.cursor_col, self.viewport.cursor_row);
+        let entry = Sheet::parse_input(text);
+        self.sheet.set_cell(col, row, entry.clone());
+        let preds = match &entry {
+            CellEntry::Formula(src) => extract_precedents(src),
+            _ => Vec::new(),
+        };
+        self.meta.extras.dag.set_precedents((col, row), preds);
+        self.meta
+            .extras
+            .recipe
+            .push(crate::recipe::RecipeStep::SetCell {
+                ref_str: self.active_ref(),
+                raw: text.to_owned(),
+            });
+        if let Some(wal) = &self.meta.extras.wal_path
+            && let (Ok(c), Ok(r)) = (u32::try_from(col), u32::try_from(row))
+        {
+            let _ = append_edit(
+                wal,
+                &WalEntry {
+                    col: c,
+                    row: r,
+                    raw_input: text.to_owned(),
+                },
+            );
+        }
+        self.meta.dirty = true;
+        self.recompute();
+        self.status = format!("Updated {}", self.active_ref());
+    }
+
+    pub(crate) fn clear_active_cell(&mut self) {
+        if self.sheet.nrows() == 0 || self.sheet.ncols() == 0 {
+            return;
+        }
+        self.sheet.set_cell(
+            self.viewport.cursor_col,
+            self.viewport.cursor_row,
+            CellEntry::Empty,
+        );
+        self.meta.dirty = true;
+        self.recompute();
+        self.status = format!("Cleared {}", self.active_ref());
+    }
+    pub(crate) fn extend_selection(&mut self, dr: isize, dc: isize) {
+        let anchor = self
+            .meta
+            .extras
+            .view
+            .selection
+            .map_or((self.viewport.cursor_col, self.viewport.cursor_row), |s| {
+                s.anchor
+            });
+        self.move_cursor(dr, dc);
+        self.meta.extras.view.selection = Some(Selection {
+            anchor,
+            focus: (self.viewport.cursor_col, self.viewport.cursor_row),
+        });
+    }
+
+    pub(crate) fn copy_active(&mut self) {
+        let sel = self.meta.extras.view.selection.unwrap_or_else(|| {
+            Selection::single(self.viewport.cursor_col, self.viewport.cursor_row)
+        });
+        self.meta.extras.view.clipboard = Some(copy_range(&self.sheet, sel));
+        self.status = format!("Copied {} — Ctrl+V to paste", self.active_ref());
+    }
+
+    pub(crate) fn paste_active(&mut self) {
+        let Some(clip) = self.meta.extras.view.clipboard.clone() else {
+            "Clipboard empty (Ctrl+C first)".clone_into(&mut self.status);
+            return;
+        };
+        let n = paste_range(
+            &mut self.sheet,
+            &clip,
+            (self.viewport.cursor_col, self.viewport.cursor_row),
+        );
+        self.meta.dirty = true;
+        self.recompute();
+        self.status = format!("Pasted {n} cell(s) at {}", self.active_ref());
+    }
+
+    pub(crate) fn resize_active_col(&mut self, delta: isize) {
+        let col = self.viewport.cursor_col;
+        let cur = self.col_widths.get(col).copied().unwrap_or(10);
+        let next = cur.saturating_add_signed(delta).clamp(4, 48);
+        self.meta.extras.view.custom_widths.insert(col, next);
+        if let Some(slot) = self.col_widths.get_mut(col) {
+            *slot = next;
+        }
+        self.status = format!("Column {} width = {next}", index_to_col(col));
+    }
     pub(crate) fn handle_click(&mut self, x: u16, y: u16) {
         let layout = &self.meta.layout;
         if y < layout.formula_bottom_y {
