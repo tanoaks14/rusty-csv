@@ -8,6 +8,7 @@
 //! yield `None`, which the evaluator surfaces as `#NAME?`.
 
 use crate::domain::formula::{FormulaError, Value};
+use crate::formula::builtins;
 
 /// Evaluate the function call `name` over the flattened `args`.
 ///
@@ -24,7 +25,7 @@ pub(crate) fn call(name: &str, args: &[Value]) -> Option<Value> {
         "AND" => Some(fold_logic(args, true, |acc, b| acc && b)),
         "OR" => Some(fold_logic(args, false, |acc, b| acc || b)),
         "NOT" => Some(not_of(args)),
-        _ => None,
+        _ => builtins::call(name, args),
     }
 }
 
@@ -72,7 +73,7 @@ fn aggregate(name: &str, args: &[Value]) -> Value {
 }
 
 /// The numeric subset of `args` (Excel aggregates ignore text and booleans).
-fn numbers_of(args: &[Value]) -> Vec<f64> {
+pub(crate) fn numbers_of(args: &[Value]) -> Vec<f64> {
     args.iter()
         .filter_map(|value| match value {
             Value::Number(n) => Some(*n),
@@ -124,7 +125,7 @@ fn unary_text(args: &[Value], f: fn(&str) -> Value) -> Value {
 /// booleans render as `TRUE`/`FALSE`. Dates have no rendering yet (date
 /// formatting belongs to the UI phase), and errors never reach here (the
 /// evaluator propagates them first), so those map to `None`.
-fn to_text(value: &Value) -> Option<String> {
+pub(crate) fn to_text(value: &Value) -> Option<String> {
     match value {
         Value::Text(text) => Some(text.clone()),
         Value::Bool(true) => Some("TRUE".to_owned()),

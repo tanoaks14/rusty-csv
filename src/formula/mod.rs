@@ -5,6 +5,7 @@
 //! Evaluation errors such as division by zero are typed values that propagate,
 //! never panics; syntax errors are reported as [`crate::error::AppError`].
 
+mod builtins;
 mod evaluator;
 mod function;
 mod lexer;
@@ -302,6 +303,19 @@ mod tests {
         assert_eq!(evaluate("AND(TRUE, 2 > 1)")?, Value::Bool(true));
         assert_eq!(evaluate("OR(FALSE, 1 = 2)")?, Value::Bool(false));
         assert_eq!(evaluate("NOT(1 = 2)")?, Value::Bool(true));
+        Ok(())
+    }
+
+    #[test]
+    fn evaluates_wave_one_builtins_end_to_end() -> AppResult<()> {
+        assert_eq!(evaluate("YEAR(DATE(2025, 13, 1))")?, Value::Number(2026.0));
+        assert_eq!(evaluate("ROUND(1.23456, 2)")?, Value::Number(1.23));
+        assert_eq!(evaluate("ABS(-7)")?, Value::Number(7.0));
+        assert_eq!(
+            evaluate("LEFT(\"spreadsheet\", 6)")?,
+            Value::Text("spread".to_owned())
+        );
+        assert_eq!(evaluate("MEDIAN(9, 1, 5)")?, Value::Number(5.0));
         Ok(())
     }
 }
