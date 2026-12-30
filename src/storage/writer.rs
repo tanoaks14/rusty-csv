@@ -145,6 +145,27 @@ fn write_chunks<W: Write>(w: &mut W, table: &Table) -> AppResult<()> {
 }
 
 fn write_text_column<W: Write>(w: &mut W, values: &[String]) -> AppResult<()> {
+    if values.len() >= 16
+        && let Some((dict, indices)) = try_dict_encode(values)
+    {
+        w.write_all(&[1u8])?;
+        let dlen = u32::try_from(dict.len())
+            .map_err(|_| AppError::Storage("dictionary exceeds u32".to_owned()))?;
+        w.write_all(&dlen.to_le_bytes())?;
+        for s in &dict {
+            let len = u32::try_from(s.len())
+                .map_err(|_| AppError::Storage("text value exceeds u32".to_owned()))?;
+            w.write_all(&len.to_le_bytes())?;
+            w.write_all(s.as_bytes())?;
+        }
+        let mut buf = Vec::with_capacity(indices.len() * 4);
+        for idx in indices {
+            buf.extend_from_slice(&idx.to_le_bytes());
+        }
+        w.write_all(&buf)?;
+        return Ok(());
+    }
+    w.write_all(&[0u8])?;
     for value in values {
         let len = u32::try_from(value.len())
             .map_err(|_| AppError::Storage("text value exceeds u32".to_owned()))?;
@@ -152,4 +173,27 @@ fn write_text_column<W: Write>(w: &mut W, values: &[String]) -> AppResult<()> {
         w.write_all(value.as_bytes())?;
     }
     Ok(())
+}
+
+fn try_dict_encode(values: &[String]) -> Option<(Vec<&str>, Vec<u32>)> {
+    let cap = values.len() / 2;
+    let mut table: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
+    let mut dict: Vec<&str> = Vec::new();
+    let mut indices: Vec<u32> = Vec::with_capacity(values.len());
+    for s in values {
+        let key = s.as_str();
+        let idx = if let Some(&existing) = table.get(key) {
+            existing
+        } else {
+            if dict.len() > cap {
+                return None;
+            }
+            let next = u32::try_from(dict.len()).ok()?;
+            dict.push(key);
+            table.insert(key, next);
+            next
+        };
+        indices.push(idx);
+    }
+    Some((dict, indices))
 }

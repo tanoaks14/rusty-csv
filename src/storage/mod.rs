@@ -22,8 +22,11 @@ pub mod xlsx;
 /// File magic identifying RCF files.
 pub const MAGIC: &[u8; 4] = b"RCF1";
 
-/// Current on-disk format version.
-pub const VERSION: u16 = 1;
+/// Legacy RCF v1 format version (still readable).
+pub const VERSION_V1: u16 = 1;
+
+/// Current on-disk format version (v2 adds dictionary-encoded `Text` columns).
+pub const VERSION: u16 = 2;
 
 /// Values per chunk. Zone maps are computed per chunk so later scan slices can
 /// skip chunks whose min/max cannot match a predicate.

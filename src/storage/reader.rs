@@ -12,17 +12,17 @@ use crate::domain::table::{ColumnData, Table};
 use crate::domain::zone::{ZoneMap, chunk_ranges};
 use crate::error::{AppError, AppResult};
 use crate::storage::codec;
-use crate::storage::{CHUNK_SIZE, MAGIC, MAX_COLUMNS, VERSION};
+use crate::storage::{CHUNK_SIZE, MAGIC, MAX_COLUMNS, VERSION, VERSION_V1};
 
 /// Read an entire RCF file back into a [`Table`] using buffered streaming.
 pub fn read_table(path: impl AsRef<Path>) -> AppResult<Table> {
     let file = File::open(path)?;
     let mut reader = BufReader::new(file);
-    let (ncols, nrows) = parse_header(&mut reader)?;
+    let (version, ncols, nrows) = parse_header_version(&mut reader)?;
     let schema = parse_schema(&mut reader, codec::to_usize(ncols)?)?;
     let ranges = chunk_ranges(nrows, CHUNK_SIZE);
     let _ = parse_zone_maps(&mut reader, codec::to_usize(ncols)?, &ranges)?;
-    let columns = parse_chunks(&mut reader, &schema, nrows)?;
+    let columns = parse_chunks(&mut reader, &schema, nrows, version)?;
     Table::new(schema, columns)
 }
 
@@ -31,19 +31,24 @@ pub fn read_table(path: impl AsRef<Path>) -> AppResult<Table> {
 pub fn read_zone_maps(path: impl AsRef<Path>) -> AppResult<Vec<Vec<ZoneMap>>> {
     let file = File::open(path)?;
     let mut reader = BufReader::new(file);
-    let (ncols, nrows) = parse_header(&mut reader)?;
+    let (_, ncols, nrows) = parse_header_version(&mut reader)?;
     let _ = parse_schema(&mut reader, codec::to_usize(ncols)?)?;
     let ranges = chunk_ranges(nrows, CHUNK_SIZE);
     parse_zone_maps(&mut reader, codec::to_usize(ncols)?, &ranges)
 }
 
 pub(crate) fn parse_header<R: Read>(r: &mut R) -> AppResult<(u32, usize)> {
+    let (_, ncols, nrows) = parse_header_version(r)?;
+    Ok((ncols, nrows))
+}
+
+pub(crate) fn parse_header_version<R: Read>(r: &mut R) -> AppResult<(u16, u32, usize)> {
     let magic = codec::read_array::<4, _>(r)?;
     if &magic != MAGIC {
         return Err(AppError::Storage("bad magic: not an RCF file".to_owned()));
     }
     let version = codec::read_u16(r)?;
-    if version != VERSION {
+    if version != VERSION && version != VERSION_V1 {
         return Err(AppError::Storage(format!(
             "unsupported RCF version {version}"
         )));
@@ -56,7 +61,7 @@ pub(crate) fn parse_header<R: Read>(r: &mut R) -> AppResult<(u32, usize)> {
             "implausible column count {ncols}"
         )));
     }
-    Ok((ncols, codec::to_usize(nrows)?))
+    Ok((version, ncols, codec::to_usize(nrows)?))
 }
 
 pub(crate) fn parse_schema<R: Read>(r: &mut R, ncols: usize) -> AppResult<Schema> {
@@ -88,14 +93,19 @@ pub(crate) fn parse_zone_maps<R: Read>(
     Ok(out)
 }
 
-fn parse_chunks<R: Read>(r: &mut R, schema: &Schema, nrows: usize) -> AppResult<Vec<ColumnData>> {
+fn parse_chunks<R: Read>(
+    r: &mut R,
+    schema: &Schema,
+    nrows: usize,
+    version: u16,
+) -> AppResult<Vec<ColumnData>> {
     let mut columns = Vec::with_capacity(schema.columns().len());
     for def in schema.columns() {
         let column = match def.kind {
             ColumnType::Bool => ColumnData::Bool(read_bools(r, nrows)?),
             ColumnType::Int => ColumnData::Int(read_ints(r, nrows)?),
             ColumnType::Float => ColumnData::Float(read_floats(r, nrows)?),
-            ColumnType::Text => ColumnData::Text(read_texts(r, nrows)?),
+            ColumnType::Text => ColumnData::Text(read_texts(r, nrows, version)?),
             ColumnType::Date => ColumnData::Date(read_dates(r, nrows)?),
         };
         columns.push(column);
@@ -104,9 +114,11 @@ fn parse_chunks<R: Read>(r: &mut R, schema: &Schema, nrows: usize) -> AppResult<
 }
 
 fn read_bools<R: Read>(r: &mut R, n: usize) -> AppResult<Vec<bool>> {
-    let mut values = Vec::new();
-    for _ in 0..n {
-        match codec::read_u8(r)? {
+    let mut raw = vec![0u8; n];
+    r.read_exact(&mut raw)?;
+    let mut values = Vec::with_capacity(n);
+    for b in raw {
+        match b {
             0 => values.push(false),
             1 => values.push(true),
             other => return Err(AppError::Storage(format!("invalid bool byte {other}"))),
@@ -116,37 +128,91 @@ fn read_bools<R: Read>(r: &mut R, n: usize) -> AppResult<Vec<bool>> {
 }
 
 fn read_ints<R: Read>(r: &mut R, n: usize) -> AppResult<Vec<i64>> {
-    let mut values = Vec::new();
-    for _ in 0..n {
-        values.push(codec::read_i64(r)?);
+    let bytes = n
+        .checked_mul(8)
+        .ok_or_else(|| AppError::Storage("int column size overflow".to_owned()))?;
+    let mut raw = vec![0u8; bytes];
+    r.read_exact(&mut raw)?;
+    let mut values = Vec::with_capacity(n);
+    for chunk in raw.as_chunks::<8>().0 {
+        values.push(i64::from_le_bytes(*chunk));
     }
     Ok(values)
 }
 
 fn read_floats<R: Read>(r: &mut R, n: usize) -> AppResult<Vec<f64>> {
-    let mut values = Vec::new();
-    for _ in 0..n {
-        values.push(codec::read_f64(r)?);
+    let bytes = n
+        .checked_mul(8)
+        .ok_or_else(|| AppError::Storage("float column size overflow".to_owned()))?;
+    let mut raw = vec![0u8; bytes];
+    r.read_exact(&mut raw)?;
+    let mut values = Vec::with_capacity(n);
+    for chunk in raw.as_chunks::<8>().0 {
+        values.push(f64::from_le_bytes(*chunk));
     }
     Ok(values)
 }
 
 fn read_dates<R: Read>(r: &mut R, n: usize) -> AppResult<Vec<i32>> {
-    let mut values = Vec::new();
-    for _ in 0..n {
-        values.push(codec::read_i32(r)?);
+    let bytes = n
+        .checked_mul(4)
+        .ok_or_else(|| AppError::Storage("date column size overflow".to_owned()))?;
+    let mut raw = vec![0u8; bytes];
+    r.read_exact(&mut raw)?;
+    let mut values = Vec::with_capacity(n);
+    for chunk in raw.as_chunks::<4>().0 {
+        values.push(i32::from_le_bytes(*chunk));
     }
     Ok(values)
 }
 
-fn read_texts<R: Read>(r: &mut R, n: usize) -> AppResult<Vec<String>> {
-    let mut values = Vec::new();
+fn read_texts<R: Read>(r: &mut R, n: usize, version: u16) -> AppResult<Vec<String>> {
+    let enc = if version >= VERSION {
+        codec::read_u8(r)?
+    } else {
+        0
+    };
+    match enc {
+        0 => read_raw_texts(r, n),
+        1 => read_dict_texts(r, n),
+        other => Err(AppError::Storage(format!(
+            "unsupported text encoding tag {other}"
+        ))),
+    }
+}
+
+fn read_raw_texts<R: Read>(r: &mut R, n: usize) -> AppResult<Vec<String>> {
+    let mut values = Vec::with_capacity(n);
     for _ in 0..n {
         let len = codec::read_u32(r)?;
         let bytes = codec::read_bytes(r, codec::to_usize(len)?)?;
         let text = String::from_utf8(bytes)
             .map_err(|_| AppError::Storage("text value is not valid UTF-8".to_owned()))?;
         values.push(text);
+    }
+    Ok(values)
+}
+
+fn read_dict_texts<R: Read>(r: &mut R, n: usize) -> AppResult<Vec<String>> {
+    let dict_len = codec::to_usize(codec::read_u32(r)?)?;
+    if dict_len > n {
+        return Err(AppError::Storage(format!(
+            "dict length {dict_len} exceeds row count {n}"
+        )));
+    }
+    let dict = read_raw_texts(r, dict_len)?;
+    let bytes = n
+        .checked_mul(4)
+        .ok_or_else(|| AppError::Storage("dict index buffer overflow".to_owned()))?;
+    let mut raw = vec![0u8; bytes];
+    r.read_exact(&mut raw)?;
+    let mut values = Vec::with_capacity(n);
+    for chunk in raw.as_chunks::<4>().0 {
+        let idx = codec::to_usize(u32::from_le_bytes(*chunk))?;
+        let s = dict
+            .get(idx)
+            .ok_or_else(|| AppError::Storage(format!("dict index {idx} out of bounds")))?;
+        values.push(s.clone());
     }
     Ok(values)
 }

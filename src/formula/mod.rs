@@ -16,6 +16,7 @@ mod lexer;
 mod lookup;
 mod parser;
 pub mod pushdown;
+mod pushdown_cond;
 pub mod resolver;
 mod sheet_eval;
 pub mod sheet_ref;
