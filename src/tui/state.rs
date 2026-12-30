@@ -41,7 +41,6 @@ impl TuiApp {
             sheet.ncols()
         );
         let dag = DepGraph::from_sheet(&sheet);
-        let wal_path = Some(path.with_extension("rcf.wal"));
         Self {
             sheet,
             meta: SessionMeta {
@@ -54,7 +53,6 @@ impl TuiApp {
                 layout: GridLayout::default(),
                 extras: TuiExtras {
                     dag,
-                    wal_path,
                     ..TuiExtras::default()
                 },
             },
