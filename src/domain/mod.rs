@@ -12,4 +12,5 @@ pub mod predicate;
 pub mod schema;
 pub mod sheet;
 pub mod table;
+pub mod workbook;
 pub mod zone;
