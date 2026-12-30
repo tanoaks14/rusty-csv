@@ -127,6 +127,8 @@ pub enum Value {
     /// fractional part holds the time of day. Dates coming from storage
     /// (Unix days) are converted to this representation at the resolver.
     Date(f64),
+    /// Dynamic-array result produced by `FILTER`, `SORT`, or `UNIQUE`.
+    Array(Vec<Value>),
     Error(FormulaError),
 }
 

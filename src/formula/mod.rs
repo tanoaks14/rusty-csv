@@ -8,6 +8,7 @@
 mod builtins;
 mod cond_agg;
 pub mod dag;
+mod dynamic;
 mod evaluator;
 mod function;
 mod lexer;

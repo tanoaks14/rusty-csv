@@ -129,6 +129,11 @@ pub fn format_value(value: &Value) -> String {
         Value::Bool(false) => "FALSE".to_owned(),
         Value::Text(s) => s.clone(),
         Value::Date(serial) => format_excel_date(*serial).unwrap_or_else(|| format!("{serial}")),
+        Value::Array(items) => items
+            .iter()
+            .map(format_value)
+            .collect::<Vec<_>>()
+            .join(", "),
         Value::Error(FormulaError::DivByZero) => "#DIV/0!".to_owned(),
         Value::Error(FormulaError::ValueError) => "#VALUE!".to_owned(),
         Value::Error(FormulaError::RefError) => "#REF!".to_owned(),

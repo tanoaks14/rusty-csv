@@ -71,7 +71,7 @@ pub(crate) fn matches_criteria(cell: Option<&Value>, criteria: &Value) -> bool {
         }
         Value::Bool(target) => matches!(val, Value::Bool(b) if b == target),
         Value::Text(spec) => match_text_criteria(val, spec),
-        Value::Error(_) => false,
+        Value::Error(_) | Value::Array(_) => false,
     }
 }
 
