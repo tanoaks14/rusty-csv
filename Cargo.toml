@@ -24,6 +24,10 @@ harness = false
 name = "query"
 harness = false
 
+[[bench]]
+name = "pipeline"
+harness = false
+
 [dependencies]
 
 [dev-dependencies]
