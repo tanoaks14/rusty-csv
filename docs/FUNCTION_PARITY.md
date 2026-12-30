@@ -7,12 +7,12 @@ Tracks implemented Excel worksheet functions by wave and category against
 
 | Wave | Implemented | Target | Coverage |
 |------|-------------|--------|----------|
-| **Wave 1 (core)** | 33 | 36 | **92%** |
+| **Wave 1 (core)** | 36 | 36 | **100%** |
 | **Beyond Wave 1 (extras)** | 11 | — | — |
-| **Total implemented** | **44** | ~480 Excel total | **~9.2%** |
+| **Total implemented** | **47** | ~480 Excel total | **~9.8%** |
 
-> Remaining Wave-1 items (`FILTER`, `SORT`, `UNIQUE`) require Wave-2 dynamic
-> array / spill-range semantics (`#`, `@`).
+> All Wave-1 functions are implemented, including dynamic-array `FILTER`,
+> `SORT`, and `UNIQUE` (`Value::Array`, composable with aggregates).
 
 ## Wave 1 Status
 
@@ -49,9 +49,9 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Lookup | `MATCH` | done | `formula::lookup` |
 | Conditional | `COUNTIF` / `COUNTIFS` | done | `formula::cond_agg` |
 | Conditional | `SUMIF` / `SUMIFS` | done | `formula::cond_agg` |
-| Dynamic Array | `FILTER` | missing (Wave 2) | needs spill ranges |
-| Dynamic Array | `SORT` | missing (Wave 2) | needs spill ranges |
-| Dynamic Array | `UNIQUE` | missing (Wave 2) | needs spill ranges |
+| Dynamic Array | `FILTER` | done | `formula::dynamic` (`Value::Array`) |
+| Dynamic Array | `SORT` | done | `formula::dynamic` (`Value::Array`) |
+| Dynamic Array | `UNIQUE` | done | `formula::dynamic` (`Value::Array`) |
 
 ## Implemented Beyond Wave 1
 

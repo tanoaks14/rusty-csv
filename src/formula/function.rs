@@ -131,7 +131,7 @@ pub(crate) fn to_text(value: &Value) -> Option<String> {
         Value::Bool(true) => Some("TRUE".to_owned()),
         Value::Bool(false) => Some("FALSE".to_owned()),
         Value::Number(n) => Some(n.to_string()),
-        Value::Date(_) | Value::Error(_) => None,
+        Value::Date(_) | Value::Array(_) | Value::Error(_) => None,
     }
 }
 

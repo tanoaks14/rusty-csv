@@ -6,3 +6,4 @@
 
 pub mod agg;
 pub mod scan;
+pub mod scan_f64;

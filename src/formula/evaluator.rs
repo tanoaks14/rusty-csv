@@ -7,6 +7,7 @@ use std::cmp::Ordering;
 
 use crate::domain::formula::{BinaryOp, CellRef, ComparisonOp, Expr, FormulaError, Value};
 use crate::formula::cond_agg;
+use crate::formula::dynamic;
 use crate::formula::function;
 use crate::formula::lookup;
 use crate::formula::resolver::{NoResolver, Resolver};
@@ -68,6 +69,9 @@ fn eval_call(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Value {
     if let Some(value) = wave1::try_eval(name, args, resolver) {
         return value;
     }
+    if let Some(value) = dynamic::try_eval(name, args, resolver) {
+        return value;
+    }
     let mut values = Vec::new();
     for arg in args {
         if let Err(error) = flatten_arg(arg, resolver, &mut values) {
@@ -126,6 +130,10 @@ fn flatten_arg(
         Expr::Range { start, end } => flatten_range(start, end, resolver, values),
         other => match eval_with(other, resolver) {
             Value::Error(e) => Err(e),
+            Value::Array(items) => {
+                values.extend(items);
+                Ok(())
+            }
             value => {
                 values.push(value);
                 Ok(())
