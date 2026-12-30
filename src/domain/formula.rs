@@ -13,16 +13,35 @@ pub enum BinaryOp {
     Divide,
 }
 
+/// A relational comparison operator.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ComparisonOp {
+    Eq,
+    NotEq,
+    Lt,
+    Gt,
+    Le,
+    Ge,
+}
+
 /// A parsed formula expression (the AST produced by `formula::parser`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     /// A numeric literal.
     Number(f64),
+    /// A boolean literal (`TRUE` / `FALSE`).
+    Bool(bool),
     /// Unary minus applied to a sub-expression.
     Negate(Box<Expr>),
     /// A binary operation over two sub-expressions.
     Binary {
         op: BinaryOp,
+        lhs: Box<Expr>,
+        rhs: Box<Expr>,
+    },
+    /// A relational comparison over two sub-expressions.
+    Compare {
+        op: ComparisonOp,
         lhs: Box<Expr>,
         rhs: Box<Expr>,
     },
@@ -34,6 +53,8 @@ pub enum Expr {
 pub enum FormulaError {
     /// Division by zero — Excel's `#DIV/0!`.
     DivByZero,
+    /// Type mismatch — Excel's `#VALUE!` (e.g. comparing or adding a boolean).
+    ValueError,
 }
 
 /// The typed result of evaluating a formula.
@@ -43,5 +64,6 @@ pub enum FormulaError {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Number(f64),
+    Bool(bool),
     Error(FormulaError),
 }

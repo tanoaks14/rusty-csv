@@ -69,4 +69,34 @@ mod tests {
     fn syntax_error_is_reported() {
         assert!(evaluate("2 +").is_err());
     }
+
+    #[test]
+    fn evaluates_comparison_to_bool() -> AppResult<()> {
+        assert_eq!(evaluate("1 < 2")?, Value::Bool(true));
+        assert_eq!(evaluate("1 = 2")?, Value::Bool(false));
+        assert_eq!(evaluate("2 <> 2")?, Value::Bool(false));
+        Ok(())
+    }
+
+    #[test]
+    fn comparison_binds_looser_than_arithmetic() -> AppResult<()> {
+        assert_eq!(evaluate("1 + 2 = 3")?, Value::Bool(true));
+        Ok(())
+    }
+
+    #[test]
+    fn evaluates_bool_literals() -> AppResult<()> {
+        assert_eq!(evaluate("TRUE")?, Value::Bool(true));
+        assert_eq!(evaluate("false")?, Value::Bool(false));
+        Ok(())
+    }
+
+    #[test]
+    fn bool_in_arithmetic_is_value_error() -> AppResult<()> {
+        assert_eq!(
+            evaluate("TRUE + 1")?,
+            Value::Error(FormulaError::ValueError)
+        );
+        Ok(())
+    }
 }

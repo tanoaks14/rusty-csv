@@ -13,8 +13,16 @@ pub(crate) enum Token {
     Minus,
     Star,
     Slash,
+    Eq,
+    NotEq,
+    Lt,
+    Gt,
+    Le,
+    Ge,
     LParen,
     RParen,
+    True,
+    False,
 }
 
 /// Split `src` into tokens, skipping whitespace.
@@ -31,38 +39,67 @@ pub(crate) fn lex(src: &str) -> AppResult<Vec<Token>> {
         }
         match c {
             '0'..='9' | '.' => tokens.push(lex_number(&mut chars)?),
-            '+' => {
+            'a'..='z' | 'A'..='Z' => tokens.push(lex_ident(&mut chars)?),
+            '<' | '>' => tokens.push(lex_relational(&mut chars)?),
+            _ => {
+                let tok = op_token(c).ok_or_else(|| {
+                    AppError::InvalidInput(format!("unexpected character '{c}' in formula"))
+                })?;
                 chars.next();
-                tokens.push(Token::Plus);
-            }
-            '-' => {
-                chars.next();
-                tokens.push(Token::Minus);
-            }
-            '*' => {
-                chars.next();
-                tokens.push(Token::Star);
-            }
-            '/' => {
-                chars.next();
-                tokens.push(Token::Slash);
-            }
-            '(' => {
-                chars.next();
-                tokens.push(Token::LParen);
-            }
-            ')' => {
-                chars.next();
-                tokens.push(Token::RParen);
-            }
-            other => {
-                return Err(AppError::InvalidInput(format!(
-                    "unexpected character '{other}' in formula"
-                )));
+                tokens.push(tok);
             }
         }
     }
     Ok(tokens)
+}
+
+/// Map a single-character operator to its [`Token`], or `None` when `c` is not
+/// a recognized single-character operator.
+fn op_token(c: char) -> Option<Token> {
+    match c {
+        '+' => Some(Token::Plus),
+        '-' => Some(Token::Minus),
+        '*' => Some(Token::Star),
+        '/' => Some(Token::Slash),
+        '=' => Some(Token::Eq),
+        '(' => Some(Token::LParen),
+        ')' => Some(Token::RParen),
+        _ => None,
+    }
+}
+
+/// Lex a relational operator (`<`, `<=`, `<>`, `>`, `>=`), consuming the first
+/// character and any two-character suffix.
+fn lex_relational(chars: &mut Peekable<Chars<'_>>) -> AppResult<Token> {
+    let first = chars
+        .next()
+        .ok_or_else(|| AppError::InvalidInput("unexpected end of formula".to_owned()))?;
+    let token = match first {
+        '<' => match chars.peek().copied() {
+            Some('>') => {
+                chars.next();
+                Token::NotEq
+            }
+            Some('=') => {
+                chars.next();
+                Token::Le
+            }
+            _ => Token::Lt,
+        },
+        '>' => match chars.peek().copied() {
+            Some('=') => {
+                chars.next();
+                Token::Ge
+            }
+            _ => Token::Gt,
+        },
+        other => {
+            return Err(AppError::InvalidInput(format!(
+                "unexpected character '{other}' in formula"
+            )));
+        }
+    };
+    Ok(token)
 }
 
 /// Consume a numeric literal (digits with at most one decimal point) starting
@@ -80,6 +117,29 @@ fn lex_number(chars: &mut Peekable<Chars<'_>>) -> AppResult<Token> {
     text.parse::<f64>()
         .map(Token::Number)
         .map_err(|_| AppError::InvalidInput(format!("malformed number '{text}' in formula")))
+}
+
+/// Consume an identifier (a run of ASCII letters) and map `TRUE`/`FALSE`
+/// (case-insensitive) to boolean literals; anything else is an error.
+fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> AppResult<Token> {
+    let mut text = String::new();
+    while let Some(&c) = chars.peek() {
+        if c.is_ascii_alphabetic() {
+            text.push(c);
+            chars.next();
+        } else {
+            break;
+        }
+    }
+    if text.eq_ignore_ascii_case("TRUE") {
+        Ok(Token::True)
+    } else if text.eq_ignore_ascii_case("FALSE") {
+        Ok(Token::False)
+    } else {
+        Err(AppError::InvalidInput(format!(
+            "unknown identifier '{text}' in formula"
+        )))
+    }
 }
 
 #[cfg(test)]
@@ -131,5 +191,46 @@ mod tests {
     #[test]
     fn rejects_malformed_number() {
         assert!(lex("1.2.3").is_err());
+    }
+
+    #[test]
+    fn lexes_comparison_operators() -> AppResult<()> {
+        assert_eq!(
+            lex("1=2")?,
+            vec![Token::Number(1.0), Token::Eq, Token::Number(2.0)]
+        );
+        assert_eq!(
+            lex("1<>2")?,
+            vec![Token::Number(1.0), Token::NotEq, Token::Number(2.0)]
+        );
+        assert_eq!(
+            lex("1<=2")?,
+            vec![Token::Number(1.0), Token::Le, Token::Number(2.0)]
+        );
+        assert_eq!(
+            lex("1>=2")?,
+            vec![Token::Number(1.0), Token::Ge, Token::Number(2.0)]
+        );
+        assert_eq!(
+            lex("1<2")?,
+            vec![Token::Number(1.0), Token::Lt, Token::Number(2.0)]
+        );
+        assert_eq!(
+            lex("1>2")?,
+            vec![Token::Number(1.0), Token::Gt, Token::Number(2.0)]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn lexes_bool_literals_case_insensitively() -> AppResult<()> {
+        assert_eq!(lex("TRUE")?, vec![Token::True]);
+        assert_eq!(lex("false")?, vec![Token::False]);
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_unknown_identifier() {
+        assert!(lex("foo").is_err());
     }
 }
