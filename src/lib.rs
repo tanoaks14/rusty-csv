@@ -10,6 +10,7 @@ pub mod error;
 pub mod formula;
 pub mod grid;
 pub mod ops;
+pub mod ops_ext;
 pub mod quality;
 pub mod recipe;
 pub mod shell;
