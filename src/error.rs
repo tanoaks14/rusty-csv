@@ -6,6 +6,7 @@ pub enum AppError {
     InvalidInput(String),
     Config(String),
     Storage(String),
+    Overflow(String),
 }
 
 impl fmt::Display for AppError {
@@ -14,6 +15,7 @@ impl fmt::Display for AppError {
             Self::InvalidInput(msg) => write!(f, "invalid input: {msg}"),
             Self::Config(msg) => write!(f, "config error: {msg}"),
             Self::Storage(msg) => write!(f, "storage error: {msg}"),
+            Self::Overflow(msg) => write!(f, "arithmetic overflow: {msg}"),
         }
     }
 }
