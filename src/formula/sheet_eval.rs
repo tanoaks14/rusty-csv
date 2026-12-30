@@ -17,6 +17,15 @@ pub struct SheetResolver<'a> {
     sheet: &'a Sheet,
     cache: RefCell<HashMap<(usize, usize), Value>>,
     visiting: RefCell<HashSet<(usize, usize)>>,
+    now_serial: Option<f64>,
+}
+
+/// Convert the current system wall-clock time to an Excel serial timestamp.
+pub fn system_now_serial() -> Option<f64> {
+    let dur = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    Some(dur.as_secs_f64() / 86_400.0 + 25_569.0)
 }
 
 impl<'a> SheetResolver<'a> {
@@ -25,6 +34,17 @@ impl<'a> SheetResolver<'a> {
             sheet,
             cache: RefCell::new(HashMap::new()),
             visiting: RefCell::new(HashSet::new()),
+            now_serial: system_now_serial(),
+        }
+    }
+
+    /// Construct a resolver with a deterministic clock for `TODAY()`/`NOW()`.
+    pub fn with_clock(sheet: &'a Sheet, serial: f64) -> Self {
+        Self {
+            sheet,
+            cache: RefCell::new(HashMap::new()),
+            visiting: RefCell::new(HashSet::new()),
+            now_serial: Some(serial),
         }
     }
 
@@ -58,6 +78,10 @@ impl Resolver for SheetResolver<'_> {
         let col = col_to_index(&reference.column)?;
         let row = usize::try_from(reference.row.checked_sub(1)?).ok()?;
         self.eval_coords(col, row)
+    }
+
+    fn now_serial(&self) -> Option<f64> {
+        self.now_serial
     }
 }
 

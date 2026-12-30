@@ -1,23 +1,20 @@
 //! Pure state machine and keyboard/mouse reducer for the virtualized TUI.
 //!
-//! Zero terminal I/O here — all navigation, editing, cursor motion, mouse
-//! hit-testing, search, and command execution are unit-testable without a TTY.
+//! Zero terminal I/O here — command handlers live in `tui::commands`.
 
 use std::path::PathBuf;
 
 use crate::domain::address::{format_cell_ref, index_to_col};
 use crate::domain::formula::Value;
-use crate::domain::sheet::{CellEntry, Sheet, parse_coords};
-use crate::error::AppResult;
-use crate::formula::{eval_sheet_all, eval_sheet_formula, format_value};
-use crate::ops::{FilterOp, filter_sheet, save_sheet, sort_sheet};
+use crate::domain::sheet::{CellEntry, Sheet};
+use crate::formula::{eval_sheet_all, format_value};
 pub use crate::tui::types::{Action, GridLayout, InputBuf, Mode, QuitState, SessionMeta, Viewport};
 
 const MAX_COL_WIDTH: usize = 24;
 const MIN_COL_WIDTH: usize = 6;
 const WIDTH_SAMPLE_ROWS: usize = 512;
 
-/// Complete TUI application state with cached evaluation matrix and hit layout.
+/// Complete TUI application state with cached evaluation matrix and widths.
 #[derive(Debug)]
 pub struct TuiApp {
     pub sheet: Sheet,
@@ -25,7 +22,6 @@ pub struct TuiApp {
     pub eval_cache: Vec<Vec<Value>>,
     pub col_widths: Vec<usize>,
     pub viewport: Viewport,
-    pub layout: GridLayout,
     pub mode: Mode,
     pub input: InputBuf,
     pub status: String,
@@ -50,11 +46,11 @@ impl TuiApp {
                 last_search: String::new(),
                 needs_redraw: true,
                 last_sort: None,
+                layout: GridLayout::default(),
             },
             eval_cache,
             col_widths,
             viewport: Viewport::default(),
-            layout: GridLayout::default(),
             mode: Mode::Normal,
             input: InputBuf::default(),
             status,
@@ -122,8 +118,8 @@ impl TuiApp {
                 let step = isize::try_from(self.viewport.visible_rows.max(1)).unwrap_or(20);
                 self.move_cursor(dir.saturating_mul(step), 0);
             }
-            Action::ScrollRows(delta) => self.scroll_rows(*delta),
-            Action::ScrollCols(delta) => self.scroll_cols(*delta),
+            Action::ScrollRows(d) => self.scroll_rows(*d),
+            Action::ScrollCols(d) => self.scroll_cols(*d),
             Action::HomeRow => self.jump_to(0, self.viewport.cursor_col),
             Action::EndRow => self.jump_to(
                 self.sheet.nrows().saturating_sub(1),
@@ -136,7 +132,7 @@ impl TuiApp {
             ),
             Action::Enter | Action::EditCell => self.begin_edit(self.active_raw()),
             Action::EditFormula => self.begin_edit("=".to_owned()),
-            Action::Paste(text) => self.begin_edit(text.replace(['\r', '\n'], " ")),
+            Action::Paste(t) => self.begin_edit(t.replace(['\r', '\n'], " ")),
             Action::Delete | Action::Backspace => self.clear_active_cell(),
             Action::Undo => self.do_undo(),
             Action::Redo => self.do_redo(),
@@ -182,7 +178,7 @@ impl TuiApp {
                 self.move_cursor(0, *dc);
             }
             Action::Enter => self.finish_input(true),
-            Action::Click(x, y) if *y >= self.layout.grid_top_y => {
+            Action::Click(x, y) if *y >= self.meta.layout.grid_top_y => {
                 self.finish_input(false);
                 self.handle_click(*x, *y);
             }
@@ -190,7 +186,7 @@ impl TuiApp {
         }
     }
 
-    fn begin_edit(&mut self, initial: String) {
+    pub(crate) fn begin_edit(&mut self, initial: String) {
         self.input.set(initial);
         self.mode = Mode::Edit;
     }
@@ -209,100 +205,6 @@ impl TuiApp {
             Mode::Search => self.run_search(&text),
             Mode::Command => self.run_command(&text),
             _ => {}
-        }
-    }
-
-    fn handle_click(&mut self, x: u16, y: u16) {
-        if y < self.layout.formula_bottom_y {
-            self.begin_edit(self.active_raw());
-            return;
-        }
-        if y < self.layout.grid_top_y || y >= self.layout.grid_bottom_y {
-            return;
-        }
-        let col_hit = self
-            .layout
-            .cols
-            .iter()
-            .find(|&&(_, cx, cw)| x >= cx && x < cx.saturating_add(cw))
-            .map(|&(c, _, _)| c);
-        let Some(col) = col_hit else {
-            return;
-        };
-        if y < self.layout.body_top_y {
-            let asc = self.meta.last_sort != Some((col, true));
-            self.do_sort(col, asc);
-            return;
-        }
-        let row = self.viewport.row_offset + usize::from(y - self.layout.body_top_y);
-        if row >= self.sheet.nrows() {
-            return;
-        }
-        if row == self.viewport.cursor_row && col == self.viewport.cursor_col {
-            self.begin_edit(self.active_raw());
-        } else {
-            self.jump_to(row, col);
-        }
-    }
-
-    fn scroll_rows(&mut self, delta: isize) {
-        let max_off = self
-            .sheet
-            .nrows()
-            .saturating_sub(self.viewport.visible_rows);
-        self.viewport.row_offset = self
-            .viewport
-            .row_offset
-            .saturating_add_signed(delta)
-            .min(max_off);
-    }
-
-    fn scroll_cols(&mut self, delta: isize) {
-        let max_off = self.sheet.ncols().saturating_sub(1);
-        self.viewport.col_offset = self
-            .viewport
-            .col_offset
-            .saturating_add_signed(delta)
-            .min(max_off);
-    }
-
-    fn move_cursor(&mut self, dr: isize, dc: isize) {
-        let max_row = self.sheet.nrows().saturating_sub(1);
-        let max_col = self.sheet.ncols().saturating_sub(1);
-        let next_row = self
-            .viewport
-            .cursor_row
-            .saturating_add_signed(dr)
-            .min(max_row);
-        let next_col = self
-            .viewport
-            .cursor_col
-            .saturating_add_signed(dc)
-            .min(max_col);
-        self.jump_to(next_row, next_col);
-    }
-
-    fn jump_to(&mut self, row: usize, col: usize) {
-        self.viewport.cursor_row = row.min(self.sheet.nrows().saturating_sub(1));
-        self.viewport.cursor_col = col.min(self.sheet.ncols().saturating_sub(1));
-        self.clamp_scroll();
-    }
-
-    fn clamp_scroll(&mut self) {
-        let v = &mut self.viewport;
-        if v.cursor_row < v.row_offset {
-            v.row_offset = v.cursor_row;
-        } else if v.cursor_row >= v.row_offset.saturating_add(v.visible_rows) {
-            v.row_offset = v
-                .cursor_row
-                .saturating_sub(v.visible_rows.saturating_sub(1));
-        }
-        if v.cursor_col < v.col_offset {
-            v.col_offset = v.cursor_col;
-        } else if v.cursor_col >= v.col_offset.saturating_add(v.visible_cols) {
-            v.col_offset = v
-                .cursor_col
-                .saturating_sub(v.visible_cols.saturating_sub(1));
         }
     }
 
@@ -329,204 +231,7 @@ impl TuiApp {
         self.status = format!("Cleared {}", self.active_ref());
     }
 
-    fn add_row(&mut self) {
-        let row = self.sheet.nrows();
-        self.sheet.set_cell(0, row, CellEntry::Empty);
-        self.meta.dirty = true;
-        self.recompute();
-        self.jump_to(row, self.viewport.cursor_col);
-        self.status = format!("Added row {}", row + 1);
-    }
-
-    fn add_col(&mut self, name: Option<&str>) {
-        let col = self.sheet.ncols();
-        let row = self.viewport.cursor_row;
-        self.sheet.set_cell(col, row, CellEntry::Empty);
-        if let Some(hdr) = name {
-            let _ = self.sheet.set_header(col, hdr.to_owned());
-        }
-        self.meta.dirty = true;
-        self.recompute();
-        self.jump_to(row, col);
-        self.status = format!("Added column {}", index_to_col(col));
-    }
-
-    fn do_undo(&mut self) {
-        if self.sheet.undo() {
-            self.recompute();
-            "Undone".clone_into(&mut self.status);
-        } else {
-            "Nothing to undo".clone_into(&mut self.status);
-        }
-    }
-
-    fn do_redo(&mut self) {
-        if self.sheet.redo() {
-            self.recompute();
-            "Redone".clone_into(&mut self.status);
-        } else {
-            "Nothing to redo".clone_into(&mut self.status);
-        }
-    }
-
-    fn do_sort(&mut self, col: usize, ascending: bool) {
-        let label = index_to_col(col);
-        match sort_sheet(&mut self.sheet, &label, ascending) {
-            Ok(()) => {
-                self.meta.dirty = true;
-                self.meta.last_sort = Some((col, ascending));
-                self.recompute();
-                let dir = if ascending { "asc" } else { "desc" };
-                self.status = format!("Sorted by column {label} ({dir})");
-            }
-            Err(err) => self.status = format!("Sort error: {err}"),
-        }
-    }
-
-    fn run_search(&mut self, query: &str) {
-        if query.is_empty() {
-            return;
-        }
-        query.clone_into(&mut self.meta.last_search);
-        self.repeat_search();
-    }
-
-    fn repeat_search(&mut self) {
-        let needle = self.meta.last_search.to_lowercase();
-        if needle.is_empty() || self.eval_cache.is_empty() {
-            "No search query".clone_into(&mut self.status);
-            return;
-        }
-        let nrows = self.eval_cache.len();
-        let ncols = self.sheet.ncols().max(1);
-        let total = nrows.saturating_mul(ncols);
-        let start = self.viewport.cursor_row.saturating_mul(ncols) + self.viewport.cursor_col + 1;
-        for step in 0..total {
-            let idx = (start + step) % total;
-            let r = idx / ncols;
-            let c = idx % ncols;
-            if let Some(val) = self.eval_cache.get(r).and_then(|row| row.get(c))
-                && format_value(val).to_lowercase().contains(&needle)
-            {
-                self.jump_to(r, c);
-                self.status = format!("Found '{}' at {}", self.meta.last_search, self.active_ref());
-                return;
-            }
-        }
-        self.status = format!("Not found: '{}'", self.meta.last_search);
-    }
-
-    fn run_command(&mut self, raw: &str) {
-        let mut parts = raw.split_whitespace();
-        let Some(cmd) = parts.next() else {
-            return;
-        };
-        let args: Vec<&str> = parts.collect();
-        match cmd {
-            "q" | "quit" => self.request_quit(false),
-            "q!" | "quit!" => self.request_quit(true),
-            "w" | "save" => self.cmd_save(&args),
-            "wq" => {
-                self.cmd_save(&args);
-                if !self.meta.dirty {
-                    self.meta.quit = QuitState::Exiting;
-                }
-            }
-            "goto" | "g" => self.cmd_goto(&args),
-            "sort" => self.cmd_sort(&args),
-            "filter" => self.cmd_filter(&args),
-            "eval" => self.cmd_eval(&args),
-            "addrow" => self.add_row(),
-            "addcol" => self.add_col(args.first().copied()),
-            "stats" => self.mode = Mode::Stats,
-            "help" => self.mode = Mode::Help,
-            other => self.status = format!("Unknown command ':{other}'"),
-        }
-    }
-
-    fn request_quit(&mut self, force: bool) {
-        if force || !self.meta.dirty || self.meta.quit == QuitState::Warned {
-            self.meta.quit = QuitState::Exiting;
-        } else {
-            self.meta.quit = QuitState::Warned;
-            "Unsaved changes — press q again or :q! to discard, Ctrl+S to save"
-                .clone_into(&mut self.status);
-        }
-    }
-
-    fn cmd_save(&mut self, args: &[&str]) {
-        let dest = args
-            .first()
-            .map_or_else(|| self.meta.path.clone(), PathBuf::from);
-        match save_sheet(&self.sheet, &dest) {
-            Ok(()) => {
-                self.meta.path.clone_from(&dest);
-                self.meta.dirty = false;
-                self.status = format!("Saved to {}", dest.display());
-            }
-            Err(err) => self.status = format!("Save failed: {err}"),
-        }
-    }
-
-    fn cmd_goto(&mut self, args: &[&str]) {
-        let Some(&target) = args.first() else {
-            "Usage: :goto <row|A1>".clone_into(&mut self.status);
-            return;
-        };
-        if let Ok((col, row)) = parse_coords(target) {
-            self.jump_to(row, col);
-            self.status = format!("Jumped to {}", self.active_ref());
-        } else if let Ok(row_1) = target.parse::<usize>()
-            && row_1 > 0
-        {
-            self.jump_to(row_1 - 1, self.viewport.cursor_col);
-            self.status = format!("Jumped to row {}", self.viewport.cursor_row + 1);
-        } else {
-            self.status = format!("Invalid target '{target}'");
-        }
-    }
-
-    fn cmd_sort(&mut self, args: &[&str]) {
-        let Some(&col_sel) = args.first() else {
-            "Usage: :sort <col> [asc|desc]".clone_into(&mut self.status);
-            return;
-        };
-        let asc = !args.get(1).is_some_and(|d| d.eq_ignore_ascii_case("desc"));
-        match self.sheet.find_column(col_sel) {
-            Ok(idx) => self.do_sort(idx, asc),
-            Err(err) => self.status = format!("Sort error: {err}"),
-        }
-    }
-
-    fn cmd_filter(&mut self, args: &[&str]) {
-        let (Some(&col), Some(&op_s), Some(&val)) = (args.first(), args.get(1), args.get(2)) else {
-            "Usage: :filter <col> <op> <value>".clone_into(&mut self.status);
-            return;
-        };
-        let res: AppResult<Sheet> =
-            FilterOp::parse(op_s).and_then(|op| filter_sheet(&self.sheet, col, op, val));
-        match res {
-            Ok(filtered) => {
-                self.sheet = filtered;
-                self.viewport.cursor_row = 0;
-                self.viewport.row_offset = 0;
-                self.meta.dirty = true;
-                self.recompute();
-                self.status = format!("Filtered to {} rows", self.sheet.nrows());
-            }
-            Err(err) => self.status = format!("Filter error: {err}"),
-        }
-    }
-
-    fn cmd_eval(&mut self, args: &[&str]) {
-        let expr = args.join(" ");
-        match eval_sheet_formula(&self.sheet, &expr) {
-            Ok(val) => self.status = format!("= {}", format_value(&val)),
-            Err(err) => self.status = format!("Eval error: {err}"),
-        }
-    }
-
-    fn recompute(&mut self) {
+    pub(crate) fn recompute(&mut self) {
         self.eval_cache = eval_sheet_all(&self.sheet);
         self.col_widths = compute_widths(&self.sheet, &self.eval_cache);
         self.clamp_scroll();
@@ -582,7 +287,7 @@ mod tests {
         a.input.set("7".to_owned());
         a.apply(&Action::Enter);
         assert_eq!(a.mode, Mode::Normal);
-        assert_eq!(a.active_ref(), "B2"); // Enter advances down like Excel
+        assert_eq!(a.active_ref(), "B2");
         assert!(a.meta.dirty);
         assert_eq!(a.eval_cache[0][2], Value::Number(70.0));
         a.apply(&Action::Undo);
@@ -593,7 +298,7 @@ mod tests {
     #[test]
     fn mouse_click_selects_double_click_edits_header_sorts() -> AppResult<()> {
         let mut a = app()?;
-        a.layout = GridLayout {
+        a.meta.layout = GridLayout {
             formula_bottom_y: 3,
             grid_top_y: 3,
             body_top_y: 5,
@@ -602,14 +307,14 @@ mod tests {
             gutter_w: 5,
             cols: vec![(0, 5, 10), (1, 15, 10), (2, 25, 10)],
         };
-        a.apply(&Action::Click(17, 6)); // B2
+        a.apply(&Action::Click(17, 6));
         assert_eq!(a.active_ref(), "B2");
-        a.apply(&Action::Click(17, 6)); // click selected cell -> edit
+        a.apply(&Action::Click(17, 6));
         assert_eq!(a.mode, Mode::Edit);
         a.apply(&Action::Escape);
-        a.apply(&Action::Click(17, 4)); // header B -> sort asc
+        a.apply(&Action::Click(17, 4));
         assert_eq!(a.meta.last_sort, Some((1, true)));
-        a.apply(&Action::Click(17, 4)); // click again -> sort desc
+        a.apply(&Action::Click(17, 4));
         assert_eq!(a.meta.last_sort, Some((1, false)));
         Ok(())
     }

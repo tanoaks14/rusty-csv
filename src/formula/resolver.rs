@@ -13,6 +13,13 @@ use crate::error::{AppError, AppResult};
 pub trait Resolver {
     /// Look up `reference`, returning `None` when it is not resolvable.
     fn resolve(&self, reference: &CellRef) -> Option<Value>;
+
+    /// Current timestamp as an Excel serial number for `TODAY()`/`NOW()`.
+    ///
+    /// Pure/default resolvers return `None` (no implicit `std::time` dependency).
+    fn now_serial(&self) -> Option<f64> {
+        None
+    }
 }
 
 /// A resolver that resolves no references (every cell is `#REF!`).
@@ -35,12 +42,18 @@ impl Resolver for NoResolver {
 #[derive(Debug, Clone, Default)]
 pub struct MapResolver {
     cells: HashMap<CellRef, Value>,
+    now: Option<f64>,
 }
 
 impl MapResolver {
     /// Create an empty resolver.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Inject a deterministic Excel serial timestamp for `TODAY()`/`NOW()`.
+    pub fn set_now_serial(&mut self, serial: f64) {
+        self.now = Some(serial);
     }
 
     /// Bind `reference` (A1-style text) to `value`.
@@ -59,6 +72,10 @@ impl MapResolver {
 impl Resolver for MapResolver {
     fn resolve(&self, reference: &CellRef) -> Option<Value> {
         self.cells.get(reference).cloned()
+    }
+
+    fn now_serial(&self) -> Option<f64> {
+        self.now
     }
 }
 

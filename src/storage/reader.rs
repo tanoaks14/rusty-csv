@@ -3,7 +3,7 @@
 //! slices can decide which chunks to skip.
 
 use std::fs::File;
-use std::io::{BufReader, Cursor, Read};
+use std::io::{BufReader, Read};
 use std::path::Path;
 
 use crate::domain::cell::ColumnType;
@@ -14,15 +14,15 @@ use crate::error::{AppError, AppResult};
 use crate::storage::codec;
 use crate::storage::{CHUNK_SIZE, MAGIC, MAX_COLUMNS, VERSION};
 
-/// Read an entire RCF file back into a [`Table`].
+/// Read an entire RCF file back into a [`Table`] using buffered streaming.
 pub fn read_table(path: impl AsRef<Path>) -> AppResult<Table> {
-    let bytes = std::fs::read(path)?;
-    let mut cursor = Cursor::new(bytes);
-    let (ncols, nrows) = parse_header(&mut cursor)?;
-    let schema = parse_schema(&mut cursor, codec::to_usize(ncols)?)?;
+    let file = File::open(path)?;
+    let mut reader = BufReader::new(file);
+    let (ncols, nrows) = parse_header(&mut reader)?;
+    let schema = parse_schema(&mut reader, codec::to_usize(ncols)?)?;
     let ranges = chunk_ranges(nrows, CHUNK_SIZE);
-    let _ = parse_zone_maps(&mut cursor, codec::to_usize(ncols)?, &ranges)?;
-    let columns = parse_chunks(&mut cursor, &schema, nrows)?;
+    let _ = parse_zone_maps(&mut reader, codec::to_usize(ncols)?, &ranges)?;
+    let columns = parse_chunks(&mut reader, &schema, nrows)?;
     Table::new(schema, columns)
 }
 

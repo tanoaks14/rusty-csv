@@ -87,9 +87,9 @@ pub fn read_bytes<R: Read>(r: &mut R, n: usize) -> AppResult<Vec<u8>> {
 }
 
 pub fn read_array<const N: usize, R: Read>(r: &mut R) -> AppResult<[u8; N]> {
-    read_bytes(r, N)?
-        .try_into()
-        .map_err(|_| AppError::Storage("internal: short read".to_owned()))
+    let mut buf = [0u8; N];
+    r.read_exact(&mut buf).map_err(|e| eof_err(&e))?;
+    Ok(buf)
 }
 
 pub fn read_u8<R: Read>(r: &mut R) -> AppResult<u8> {

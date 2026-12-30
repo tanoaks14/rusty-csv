@@ -4,6 +4,9 @@
 //! sort, scroll wheel), bracketed paste, key repeat, Excel shortcuts, and
 //! idle-0%-CPU redraw (redraws only on input or resize).
 
+mod chrome;
+mod commands;
+mod nav;
 mod render;
 mod state;
 mod types;
@@ -73,14 +76,14 @@ pub fn run_tui(path: &Path) -> AppResult<()> {
             let mut drawn = (
                 app.viewport.visible_rows,
                 app.viewport.visible_cols,
-                app.layout.clone(),
+                app.meta.layout.clone(),
             );
             terminal
                 .draw(|frame| {
                     drawn = render::draw(frame, &app);
                 })
                 .map_err(|e| AppError::Storage(format!("render error: {e}")))?;
-            app.layout = drawn.2;
+            app.meta.layout = drawn.2;
             app.set_viewport_size(drawn.0, drawn.1);
         }
         if app.meta.quit == QuitState::Exiting {
