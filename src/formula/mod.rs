@@ -19,6 +19,7 @@ pub mod resolver;
 mod sheet_eval;
 pub mod sheet_ref;
 pub mod shift;
+pub mod spill;
 mod table_resolver;
 mod wave1;
 mod wave2;
@@ -34,6 +35,7 @@ pub use sheet_eval::{
 };
 pub use sheet_ref::eval_workbook_formula;
 pub use shift::shift_formula;
+pub use spill::{SpillMap, compute_spills};
 pub use table_resolver::TableResolver;
 
 /// Parse and evaluate the formula in `src`.

@@ -8,6 +8,7 @@ mod chrome;
 mod commands;
 mod nav;
 mod render;
+pub mod selection;
 mod state;
 mod tools;
 mod tools_ai;
