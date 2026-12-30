@@ -4,7 +4,11 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT OR Apache-2.0"
-description = "Fast columnar spreadsheet engine, formula evaluator, CLI, and TUI for CSV/RCF"
+description = "Fast safe-Rust columnar spreadsheet engine, formula evaluator, CLI, TUI, and MCP server for CSV/RCF/XLSX"
+repository = "https://github.com/tanoaks14/rusty-csv"
+readme = "README.md"
+keywords = ["csv", "spreadsheet", "tui", "columnar", "mcp"]
+categories = ["command-line-utilities", "data-structures"]
 
 [lib]
 name = "rusty_csv"

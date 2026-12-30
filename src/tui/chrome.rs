@@ -242,8 +242,9 @@ Editing & Data
   Delete / Backspace Clear cell
   Ctrl+Z / u         Undo      |   Ctrl+Y / r   Redo
   Ctrl+S             Save file |   Ctrl+F / /   Search (n next)
-  s / S              Sort active column asc / desc
-  a / A              Add blank row / column
+  s / S              Sort active col   |   p   Instant pivot tab
+  Space              Quick-filter cell |   f   Fill-down to bottom
+  a / A              Add blank row/col |   Ctrl+P / :  Commands (Tab)
 
 Commands (press :)
   :w [path] | :wq    Save / save & quit   |   :q / :q!  Quit

@@ -1,0 +1,11 @@
+sku,product,region,qty,unit_price,discount,in_stock
+SKU-101,Mechanical Keyboard,North,14,129.99,0.10,true
+SKU-102,USB-C Dock,South,28,89.50,0.00,true
+SKU-103,4K Monitor 27in,East,9,349.00,0.15,true
+SKU-104,Ergonomic Mouse,West,42,54.25,0.05,true
+SKU-105,Standing Desk,North,6,599.00,0.10,false
+SKU-106,Webcam 4K,South,19,119.00,0.00,true
+SKU-107,Noise-Cancel Headset,East,11,229.95,0.08,true
+SKU-108,Laptop Stand,West,35,39.00,0.00,true
+SKU-109,Thunderbolt Cable,North,64,29.99,0.05,true
+SKU-110,LED Desk Lamp,South,22,49.50,0.00,true
