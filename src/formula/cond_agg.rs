@@ -9,12 +9,14 @@ use crate::domain::formula::{CellRef, Expr, FormulaError, Value};
 use crate::formula::evaluator::eval_with;
 use crate::formula::resolver::Resolver;
 
-/// Dispatch `COUNTIF`, `SUMIF`, or `AVERAGEIF`. Returns `None` for other names.
+/// Dispatch `COUNTIF`, `SUMIF`, `AVERAGEIF`, `COUNTIFS`, or `SUMIFS`.
 pub(crate) fn try_eval(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Option<Value> {
     match name {
         "COUNTIF" => Some(eval_countif(args, resolver)),
         "SUMIF" => Some(eval_sumif(args, resolver)),
         "AVERAGEIF" => Some(eval_averageif(args, resolver)),
+        "COUNTIFS" => Some(eval_countifs(args, resolver)),
+        "SUMIFS" => Some(eval_sumifs(args, resolver)),
         _ => None,
     }
 }
@@ -175,6 +177,72 @@ fn sum_and_count_if(args: &[Expr], resolver: &dyn Resolver) -> Result<(f64, usiz
     Ok((sum, count))
 }
 
+fn eval_countifs(args: &[Expr], resolver: &dyn Resolver) -> Value {
+    let mask = match build_criteria_mask(args, resolver) {
+        Ok(m) => m,
+        Err(e) => return Value::Error(e),
+    };
+    let count = mask.into_iter().filter(|&m| m).count();
+    Value::Number(f64::from(u32::try_from(count).unwrap_or(u32::MAX)))
+}
+
+fn eval_sumifs(args: &[Expr], resolver: &dyn Resolver) -> Value {
+    if args.len() < 3 {
+        return Value::Error(FormulaError::ValueError);
+    }
+    let values = match resolve_range_slots(&args[0], resolver) {
+        Ok(v) => v,
+        Err(e) => return Value::Error(e),
+    };
+    let mask = match build_criteria_mask(&args[1..], resolver) {
+        Ok(m) => m,
+        Err(e) => return Value::Error(e),
+    };
+    if values.len() != mask.len() {
+        return Value::Error(FormulaError::ValueError);
+    }
+    let mut sum = 0.0_f64;
+    for (slot, &keep) in values.iter().zip(mask.iter()) {
+        if keep && let Some(Value::Number(n)) = slot {
+            sum += n;
+        }
+    }
+    Value::Number(sum)
+}
+
+fn build_criteria_mask(pairs: &[Expr], resolver: &dyn Resolver) -> Result<Vec<bool>, FormulaError> {
+    if pairs.is_empty() || !pairs.len().is_multiple_of(2) {
+        return Err(FormulaError::ValueError);
+    }
+    let mut mask: Option<Vec<bool>> = None;
+    for [range_expr, crit_expr] in pairs.as_chunks::<2>().0 {
+        let range = resolve_range_slots(range_expr, resolver)?;
+        let crit = eval_with(crit_expr, resolver);
+        if let Value::Error(e) = crit {
+            return Err(e);
+        }
+        match &mut mask {
+            None => {
+                mask = Some(
+                    range
+                        .iter()
+                        .map(|slot| matches_criteria(slot.as_ref(), &crit))
+                        .collect(),
+                );
+            }
+            Some(existing) => {
+                if existing.len() != range.len() {
+                    return Err(FormulaError::ValueError);
+                }
+                for (flag, slot) in existing.iter_mut().zip(range.iter()) {
+                    *flag = *flag && matches_criteria(slot.as_ref(), &crit);
+                }
+            }
+        }
+    }
+    mask.ok_or(FormulaError::ValueError)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::domain::formula::Value;
@@ -210,6 +278,14 @@ mod tests {
         assert_eq!(
             evaluate_with("COUNTIF(B1:B3, \"<>20\")", &r)?,
             Value::Number(2.0)
+        );
+        assert_eq!(
+            evaluate_with("COUNTIFS(A1:A3, \"apple\", B1:B3, \">15\")", &r)?,
+            Value::Number(1.0)
+        );
+        assert_eq!(
+            evaluate_with("SUMIFS(B1:B3, A1:A3, \"apple\", B1:B3, \">=10\")", &r)?,
+            Value::Number(40.0)
         );
         Ok(())
     }

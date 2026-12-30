@@ -15,11 +15,14 @@ mod parser;
 pub mod resolver;
 mod sheet_eval;
 mod table_resolver;
+mod wave1;
 
 use crate::domain::formula::Value;
 use crate::error::AppResult;
 pub use resolver::{MapResolver, NoResolver, Resolver};
-pub use sheet_eval::{SheetResolver, eval_sheet_all, eval_sheet_formula, format_value};
+pub use sheet_eval::{
+    SheetResolver, eval_sheet_all, eval_sheet_formula, format_value, system_now_serial,
+};
 pub use table_resolver::TableResolver;
 
 /// Parse and evaluate the formula in `src`.
