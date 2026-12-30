@@ -5,3 +5,4 @@
 //! behind criterion benchmarks per `docs/ARCHITECTURE.md` §6 — never premature.
 
 pub mod agg;
+pub mod scan;

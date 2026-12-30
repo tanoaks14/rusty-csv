@@ -16,6 +16,10 @@ path = "src/main.rs"
 name = "agg"
 harness = false
 
+[[bench]]
+name = "scan"
+harness = false
+
 [dependencies]
 
 [dev-dependencies]

@@ -20,6 +20,18 @@ pub enum Predicate {
     Lt(i64),
 }
 
+impl Predicate {
+    /// True when value `x` satisfies this predicate.
+    pub fn matches(&self, x: i64) -> bool {
+        match self {
+            Predicate::Eq(v) => x == *v,
+            Predicate::Between { lo, hi } => *lo <= x && x <= *hi,
+            Predicate::Gt(v) => x > *v,
+            Predicate::Lt(v) => x < *v,
+        }
+    }
+}
+
 /// True when `zone` could contain a value satisfying `pred`.
 ///
 /// Returns `false` only when the chunk is provably irrelevant (safe to skip).
@@ -59,6 +71,17 @@ mod tests {
             max: Bound::Int(max),
             null_count: 0,
         }
+    }
+
+    #[test]
+    fn value_matches_predicate() {
+        assert!(Predicate::Eq(5).matches(5));
+        assert!(!Predicate::Eq(5).matches(6));
+        assert!(Predicate::Gt(3).matches(4));
+        assert!(!Predicate::Gt(3).matches(3));
+        assert!(Predicate::Lt(3).matches(2));
+        assert!(Predicate::Between { lo: 1, hi: 5 }.matches(3));
+        assert!(!Predicate::Between { lo: 1, hi: 5 }.matches(6));
     }
 
     #[test]
