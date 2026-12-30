@@ -47,6 +47,10 @@ pub enum Command {
     Tui {
         path: PathBuf,
     },
+    Extra {
+        cmd: String,
+        args: Vec<String>,
+    },
     Help,
 }
 
@@ -63,6 +67,11 @@ USAGE:
   rusty-csv convert <input> <output>
   rusty-csv tui <file>
   rusty-csv shell <file>
+  rusty-csv pivot <file> <group_col> <val_col>
+  rusty-csv spark <file> <col>
+  rusty-csv dedup <file> <col>
+  rusty-csv export <file> <json|tsv>
+  rusty-csv ai <explain|clean|ask> ...
   rusty-csv help
 
 OPERATORS: = != > >= < <= contains
@@ -93,6 +102,10 @@ pub fn parse_args(args: &[String]) -> AppResult<Command> {
         }),
         "tui" | "ui" => Ok(Command::Tui {
             path: PathBuf::from(req(rest, 0, "file")?),
+        }),
+        "pivot" | "spark" | "dedup" | "export" | "ai" => Ok(Command::Extra {
+            cmd: cmd.to_owned(),
+            args: rest.to_vec(),
         }),
         "shell" | "open" => Ok(Command::Shell {
             path: PathBuf::from(req(rest, 0, "file")?),
@@ -125,6 +138,7 @@ pub fn run_command(cmd: &Command) -> AppResult<String> {
             save_sheet(&sheet, output)?;
             Ok(saved_msg(&sheet, output))
         }
+        Command::Extra { cmd, args } => crate::cli_extra::run_extra(cmd, args),
         Command::Filter { .. } | Command::Sort { .. } => run_transform(cmd),
         Command::Shell { .. } | Command::Tui { .. } => Err(AppError::InvalidInput(
             "interactive command must be run via the binary".to_owned(),

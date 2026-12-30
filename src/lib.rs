@@ -1,5 +1,7 @@
 pub mod ai;
+pub mod analytics;
 pub mod cli;
+mod cli_extra;
 pub mod compute;
 pub mod config;
 pub mod domain;
