@@ -105,7 +105,7 @@ rusty-csv goalseek model.csv A1 B1 100
 
 ### MCP Server (Agent-Driven)
 
-Starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing 15 spreadsheet tools (`sheet_info`, `read_range`, `set_cell`, `eval_formula`, `list_functions`, `fill_down`, `sort_sheet`, `filter_rows`, `pivot_table`, `crosstab`, `data_quality`, `ai_clean_suggestions`, `diagnose_cell`, `goal_seek`, `export_sheet`) with a canonicalized path-traversal guard on `export_sheet`:
+Starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing 22 spreadsheet tools (`sheet_info`, `read_range`, `set_cell`, `eval_formula`, `list_functions`, `fill_down`, `sort_sheet`, `filter_rows`, `pivot_table`, `pivot_multi`, `crosstab`, `np_corr`, `ml_ols`, `ml_kmeans`, `sparkline`, `svg_chart`, `xlsx_chart`, `data_quality`, `ai_clean_suggestions`, `diagnose_cell`, `goal_seek`, `export_sheet`) with a canonicalized path-traversal guard on `export_sheet`, `svg_chart`, and `xlsx_chart`:
 
 ```json
 {
