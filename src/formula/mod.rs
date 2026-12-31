@@ -14,6 +14,7 @@ mod evaluator;
 mod function;
 mod lexer;
 mod lookup;
+mod meta_fns;
 mod parser;
 pub mod pushdown;
 mod pushdown_cond;

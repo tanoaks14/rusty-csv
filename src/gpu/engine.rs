@@ -3,13 +3,14 @@
 use std::time::Instant;
 
 use crate::error::{AppError, AppResult};
+use crate::gpu::kmeans_gpu::{encode_dims, f32_to_bytes};
 use crate::gpu::shaders::{GEMM_WGSL, PAIRWISE_L2_WGSL};
 
 /// Active GPU compute context holding the selected high-performance adapter.
 #[derive(Debug)]
 pub struct GpuContext {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+    pub(crate) device: wgpu::Device,
+    pub(crate) queue: wgpu::Queue,
     pub adapter_name: String,
     pub backend: String,
 }
@@ -108,7 +109,12 @@ impl GpuContext {
         )
     }
 
-    fn make_buf(&self, label: &str, size: u64, usage: wgpu::BufferUsages) -> wgpu::Buffer {
+    pub(crate) fn make_buf(
+        &self,
+        label: &str,
+        size: u64,
+        usage: wgpu::BufferUsages,
+    ) -> wgpu::Buffer {
         self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(label),
             size,
@@ -117,7 +123,7 @@ impl GpuContext {
         })
     }
 
-    fn build_pipeline(
+    pub(crate) fn build_pipeline(
         &self,
         wgsl: &str,
         entry: &str,
@@ -177,7 +183,12 @@ impl GpuContext {
         self.read_back_f32(bufs.1)
     }
 
-    fn init_buf(&self, label: &str, data: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
+    pub(crate) fn init_buf(
+        &self,
+        label: &str,
+        data: &[u8],
+        usage: wgpu::BufferUsages,
+    ) -> wgpu::Buffer {
         let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(label),
             size: u64::try_from(data.len()).unwrap_or(0),
@@ -188,7 +199,7 @@ impl GpuContext {
         buf
     }
 
-    fn read_back_f32(&self, read_buf: &wgpu::Buffer) -> AppResult<Vec<f32>> {
+    pub(crate) fn read_back_f32(&self, read_buf: &wgpu::Buffer) -> AppResult<Vec<f32>> {
         let (tx, rx) = std::sync::mpsc::channel();
         read_buf.map_async(wgpu::MapMode::Read, .., move |res| {
             let _ = tx.send(res);
@@ -271,25 +282,6 @@ fn bg_entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
         binding,
         resource: buffer.as_entire_binding(),
     }
-}
-
-fn encode_dims(rows_a: usize, inner: usize, cols_b: usize) -> AppResult<[u8; 16]> {
-    let rm = u32::try_from(rows_a).map_err(|_| AppError::Storage("dim m overflow".to_owned()))?;
-    let rk = u32::try_from(inner).map_err(|_| AppError::Storage("dim k overflow".to_owned()))?;
-    let rn = u32::try_from(cols_b).map_err(|_| AppError::Storage("dim n overflow".to_owned()))?;
-    let mut out = [0u8; 16];
-    out[0..4].copy_from_slice(&rm.to_le_bytes());
-    out[4..8].copy_from_slice(&rk.to_le_bytes());
-    out[8..12].copy_from_slice(&rn.to_le_bytes());
-    Ok(out)
-}
-
-fn f32_to_bytes(vals: &[f32]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(vals.len() * 4);
-    for &v in vals {
-        out.extend_from_slice(&v.to_le_bytes());
-    }
-    out
 }
 
 #[cfg(test)]

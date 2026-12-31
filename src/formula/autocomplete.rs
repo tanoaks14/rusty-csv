@@ -1,6 +1,6 @@
 //! Prefix-based formula autocomplete for built-in functions and column headers.
 
-/// All built-in worksheet function names supported by `rusty-csv` (172 total).
+/// All built-in worksheet function names supported by `rusty-csv` (175 total).
 pub const FUNCTION_NAMES: &[&str] = &[
     "ABS",
     "ACOS",
@@ -60,6 +60,7 @@ pub const FUNCTION_NAMES: &[&str] = &[
     "IFNA",
     "IFS",
     "INDEX",
+    "INDIRECT",
     "INT",
     "IRR",
     "ISBLANK",
@@ -76,6 +77,7 @@ pub const FUNCTION_NAMES: &[&str] = &[
     "LCM",
     "LEFT",
     "LEN",
+    "LET",
     "LN",
     "LOG",
     "LOG10",
@@ -102,6 +104,7 @@ pub const FUNCTION_NAMES: &[&str] = &[
     "NPV",
     "NUMBERVALUE",
     "ODD",
+    "OFFSET",
     "OR",
     "PERCENTILE",
     "PERMUT",
