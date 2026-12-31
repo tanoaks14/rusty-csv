@@ -95,22 +95,8 @@ pub fn fit_kmeans_device(
         let mut inertia = 0.0;
         for _ in 0..50 {
             let c_f32: Vec<f32> = centroids.iter().map(|&v| f64_to_f32(v)).collect();
-            let dists = session.assign_dists(&c_f32)?;
-            let mut changed = false;
-            inertia = 0.0;
-            for row_i in 0..rows {
-                let slice = &dists[row_i * clusters..(row_i + 1) * clusters];
-                let (best_c, best_d) = slice
-                    .iter()
-                    .enumerate()
-                    .min_by(|a, b| a.1.total_cmp(b.1))
-                    .map_or((0, 0.0), |(i, &d)| (i, f64::from(d)));
-                inertia += best_d;
-                if labels[row_i] != best_c {
-                    labels[row_i] = best_c;
-                    changed = true;
-                }
-            }
+            let (changed, next_inertia) = session.assign_argmin(&c_f32, &mut labels)?;
+            inertia = next_inertia;
             update_centroids(x, &labels, &mut centroids, (rows, feats, clusters));
             if !changed {
                 break;

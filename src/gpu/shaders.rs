@@ -83,3 +83,46 @@ fn pairwise_l2(@builtin(global_invocation_id) gid: vec3<u32>) {
     out[row * dims.n + col] = sum;
 }
 ";
+
+/// Fused K-Means row-assignment + argmin shader: 1 thread per row, writes
+/// `[best_cluster_id, bitcast<u32>(best_dist_sq)]` (8 bytes/row regardless of `k`).
+pub(crate) const KMEANS_ASSIGN_WGSL: &str = r"
+struct Dims {
+    m: u32,
+    k: u32,
+    n: u32,
+    _pad: u32,
+}
+
+@group(0) @binding(0) var<uniform> dims: Dims;
+@group(0) @binding(1) var<storage, read> x: array<f32>;
+@group(0) @binding(2) var<storage, read> centroids: array<f32>;
+@group(0) @binding(3) var<storage, read_write> out: array<u32>;
+
+@compute @workgroup_size(256, 1, 1)
+fn assign_argmin(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let row = gid.x;
+    if (row >= dims.m) {
+        return;
+    }
+    let feats = dims.k;
+    let clusters = dims.n;
+    let x_base = row * feats;
+    var best_c: u32 = 0u;
+    var best_d: f32 = 3.402823466e+38;
+    for (var c: u32 = 0u; c < clusters; c = c + 1u) {
+        let c_base = c * feats;
+        var sum: f32 = 0.0;
+        for (var j: u32 = 0u; j < feats; j = j + 1u) {
+            let diff = x[x_base + j] - centroids[c_base + j];
+            sum = sum + diff * diff;
+        }
+        if (sum < best_d) {
+            best_d = sum;
+            best_c = c;
+        }
+    }
+    out[row * 2u] = best_c;
+    out[row * 2u + 1u] = bitcast<u32>(best_d);
+}
+";
