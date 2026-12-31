@@ -1,5 +1,5 @@
-//! CLI handlers for `v0.8.0`/`v1.0.0` analytics: `sql`, `anomaly`, `forecast`,
-//! `pca`, `hist`, `eda`, `freq`, `rolling`.
+//! CLI handlers for `v0.8.0`–`v1.1.0` analytics: `sql`, `anomaly`, `forecast`,
+//! `pca`, `hist`, `eda`, `freq`, `rolling`, `plot`, `automl`.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -24,8 +24,63 @@ pub(crate) fn run_v4(cmd: &str, args: &[String]) -> AppResult<String> {
         "eda" => run_eda(args),
         "freq" => run_freq(args),
         "rolling" => run_rolling(args),
+        "plot" => run_plot(args),
+        "automl" => run_automl_cli(args),
         other => Err(AppError::InvalidInput(format!("unknown command '{other}'"))),
     }
+}
+
+fn run_plot(args: &[String]) -> AppResult<String> {
+    let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+    let kind = req(args, 1, "line|scatter|box|bar")?;
+    let col1 = req(args, 2, "col1")?;
+    match kind.to_ascii_lowercase().as_str() {
+        "line" => crate::braille::render_braille_line(
+            &format!("Line: {col1}"),
+            &column_numbers(&sheet, col1)?,
+        ),
+        "box" => crate::braille::render_braille_box(
+            &format!("Box: {col1}"),
+            &column_numbers(&sheet, col1)?,
+        ),
+        "scatter" => {
+            let col2 = req(args, 3, "y_col")?;
+            crate::braille::render_braille_scatter(
+                &format!("Scatter: {col2} vs {col1}"),
+                &column_numbers(&sheet, col1)?,
+                &column_numbers(&sheet, col2)?,
+            )
+        }
+        "bar" => {
+            let (_, items) = crate::analytics_v1::value_counts(&sheet, col1, 12)?;
+            let pairs: Vec<(String, f64)> = items
+                .into_iter()
+                .map(|i| {
+                    (
+                        i.value,
+                        f64::from(u32::try_from(i.count).unwrap_or(u32::MAX)),
+                    )
+                })
+                .collect();
+            crate::braille::render_braille_bar(&format!("Bar: {col1}"), &pairs)
+        }
+        other => Err(AppError::InvalidInput(format!(
+            "unknown plot kind '{other}' (use line, scatter, box, bar)"
+        ))),
+    }
+}
+
+fn run_automl_cli(args: &[String]) -> AppResult<String> {
+    let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+    let target = req(args, 1, "target_col")?;
+    let feats: Option<Vec<&str>> = args.get(2).map(|s| {
+        s.split(',')
+            .map(str::trim)
+            .filter(|f| !f.is_empty())
+            .collect()
+    });
+    let rep = crate::ml::automl::run_automl(&sheet, target, feats.as_deref())?;
+    Ok(crate::ml::automl::format_automl_report(&rep))
 }
 
 fn run_eda(args: &[String]) -> AppResult<String> {

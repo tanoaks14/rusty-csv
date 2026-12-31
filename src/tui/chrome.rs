@@ -275,7 +275,7 @@ Commands (press :)
   :chart <lbl> <val>  Bar chart  |   :goalseek <in> <f> <target>
   :newtab <n> | :sheet <n|i> | :renametab <n> | :deltab  (Alt+1..9)
   :insertrow [top|mid|row] | :delrow [pos] | :duprow | :insertpaste [pos]
-  :autofit [col|all] | :sql <SELECT...> | :anomaly/:forecast/:pca/:hist
+  :autofit [col|all] | :sql <SELECT...> | :plot <kind> <c1> [c2] | :automl <y>
   o/O row below/above | D del row | y yank row | P insert-paste | w fit
   Shift+Arrows Select | Ctrl+C/X/V Copy/Cut/Paste | ↑/↓ cmd history"
 }
