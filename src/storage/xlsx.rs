@@ -202,7 +202,7 @@ fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
-fn build_stored_zip(entries: &[(String, Vec<u8>)]) -> AppResult<Vec<u8>> {
+pub(crate) fn build_stored_zip(entries: &[(String, Vec<u8>)]) -> AppResult<Vec<u8>> {
     let mut out = Vec::new();
     let mut central = Vec::new();
     for (name, data) in entries {
