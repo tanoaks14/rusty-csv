@@ -1,13 +1,15 @@
 //! Zero-dependency stdio JSON-RPC 2.0 MCP server for agent-driven spreadsheets.
 //!
-//! Launch via `rusty-csv mcp <file.csv|file.rcf>`. Exposes 15 tools covering
+//! Launch via `rusty-csv mcp <file.csv|file.rcf>`. Exposes 22 tools covering
 //! inspection, formula evaluation, edits, fill-down, sorting, filtering,
-//! pivot tables, 2D crosstabs, data quality, AI cleaning proposals, debugging,
-//! Goal Seek, function listing, and multi-format export (`.csv`/`.rcf`/`.xlsx`/
-//! `.json`/`.tsv`/`.html`).
+//! pivot tables (incl. multi-key median), 2D crosstabs, `NumPy` correlations,
+//! OLS/Ridge & K-Means ML (CPU/GPU), sparklines, SVG/XLSX charts, data quality,
+//! AI cleaning proposals, debugging, Goal Seek, function listing, and
+//! multi-format export (`.csv`/`.rcf`/`.xlsx`/`.json`/`.tsv`/`.html`).
 
 mod json;
 mod tools;
+mod tools_ext;
 
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -212,5 +214,82 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn mcp_wow_tools_ml_corr_pivot_spark_and_charts() -> AppResult<()> {
+        let mut sheet = Sheet::new(vec!["region".into(), "qty".into(), "price".into()], vec![]);
+        for (i, (r, q, p)) in [
+            ("North", "10", "20"),
+            ("North", "20", "40"),
+            ("South", "30", "60"),
+            ("South", "40", "80"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            sheet.set_input(&format!("A{}", i + 1), r)?;
+            sheet.set_input(&format!("B{}", i + 1), q)?;
+            sheet.set_input(&format!("C{}", i + 1), p)?;
+        }
+        let base = std::env::temp_dir().join(format!("rusty-csv-mcp-wow-{}", std::process::id()));
+        std::fs::create_dir_all(&base)?;
+        let _guard = DirGuard(base.clone());
+        let mut st = McpState::with_base_dir(sheet, base.clone());
+        assert_wow_analytics(&mut st);
+        assert_wow_charts(&mut st, &base);
+        Ok(())
+    }
+
+    fn call_mcp(s: &mut McpState, name: &str, args: &str) -> String {
+        let msg = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{name}","arguments":{args}}}}}"#
+        );
+        handle_message(s, &msg).unwrap_or_default()
+    }
+
+    fn assert_wow_analytics(st: &mut McpState) {
+        assert!(call_mcp(st, "np_corr", r#"{"columns":"qty,price"}"#).contains("1.0000"));
+        let ols = call_mcp(
+            st,
+            "ml_ols",
+            r#"{"feature_cols":"qty","target_col":"price"}"#,
+        );
+        assert!(ols.contains("R2 = 1.000000"));
+        let km = call_mcp(
+            st,
+            "ml_kmeans",
+            r#"{"feature_cols":"qty,price","k":2,"device":"cpu"}"#,
+        );
+        assert!(km.contains("backend=cpu"));
+        let pv = call_mcp(
+            st,
+            "pivot_multi",
+            r#"{"group_cols":"region","val_col":"qty","aggs":"sum,median"}"#,
+        );
+        assert!(pv.contains("median"));
+        assert!(call_mcp(st, "sparkline", r#"{"column":"qty"}"#).contains("qty:"));
+    }
+
+    fn assert_wow_charts(st: &mut McpState, base: &std::path::Path) {
+        let svg = call_mcp(
+            st,
+            "svg_chart",
+            r#"{"kind":"pie","x_col":"region","y_col":"qty"}"#,
+        );
+        assert!(svg.contains("<svg"));
+        let ok = call_mcp(
+            st,
+            "xlsx_chart",
+            r#"{"kind":"bar","cat_col":"region","val_col":"qty","path":"ok.xlsx"}"#,
+        );
+        assert!(ok.contains("\"isError\":false"));
+        assert!(base.join("ok.xlsx").exists());
+        let bad = call_mcp(
+            st,
+            "xlsx_chart",
+            r#"{"kind":"bar","cat_col":"region","val_col":"qty","path":"../escape.xlsx"}"#,
+        );
+        assert!(bad.contains("\"isError\":true"));
     }
 }

@@ -1,4 +1,4 @@
-//! MCP tool registry and execution handlers (15 agent-ready spreadsheet tools).
+//! MCP tool registry and execution handlers (22 agent-ready spreadsheet tools).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -21,7 +21,7 @@ use crate::quality::{format_profile, profile_sheet};
 use crate::recipe::fill_down;
 use crate::solver::goal_seek;
 
-/// Static JSON list of all 15 MCP tool descriptors returned by `tools/list`.
+/// Static JSON list of all 22 MCP tool descriptors returned by `tools/list`.
 pub(crate) fn tools_list_json() -> &'static str {
     r#"{"tools":[
 {"name":"sheet_info","description":"Return sheet dimensions, headers, types, and numeric summary stats.","inputSchema":{"type":"object","properties":{}}},
@@ -33,7 +33,14 @@ pub(crate) fn tools_list_json() -> &'static str {
 {"name":"sort_sheet","description":"Sort sheet rows by column name or A1 letter.","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"direction":{"type":"string"}},"required":["column"]}},
 {"name":"filter_rows","description":"Return a non-destructive preview of rows matching column <op> value.","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"op":{"type":"string"},"value":{"type":"string"}},"required":["column","op","value"]}},
 {"name":"pivot_table","description":"Group rows by group_col and sum/count val_col.","inputSchema":{"type":"object","properties":{"group_col":{"type":"string"},"val_col":{"type":"string"}},"required":["group_col","val_col"]}},
+{"name":"pivot_multi","description":"Multi-key pivot table supporting sum, avg, min, max, count, and median.","inputSchema":{"type":"object","properties":{"group_cols":{"type":"string"},"val_col":{"type":"string"},"aggs":{"type":"string"}},"required":["group_cols","val_col"]}},
 {"name":"crosstab","description":"Build a 2D cross-tab pivot (row_col x col_col) aggregating val_col with grand totals.","inputSchema":{"type":"object","properties":{"row_col":{"type":"string"},"col_col":{"type":"string"},"val_col":{"type":"string"},"agg":{"type":"string"}},"required":["row_col","col_col","val_col"]}},
+{"name":"np_corr","description":"Compute the Pearson correlation matrix across numeric columns.","inputSchema":{"type":"object","properties":{"columns":{"type":"string"}},"required":["columns"]}},
+{"name":"ml_ols","description":"Fit OLS or Ridge linear regression and report weights, intercept, R2, RMSE, and MAE.","inputSchema":{"type":"object","properties":{"feature_cols":{"type":"string"},"target_col":{"type":"string"},"lambda":{"type":"number"}},"required":["feature_cols","target_col"]}},
+{"name":"ml_kmeans","description":"Run K-Means clustering (auto, cpu, or Vulkan/WGSL gpu) and return inertia and centroids.","inputSchema":{"type":"object","properties":{"feature_cols":{"type":"string"},"k":{"type":"integer"},"device":{"type":"string"}},"required":["feature_cols","k"]}},
+{"name":"sparkline","description":"Render a downsampled Unicode sparkline for a numeric column.","inputSchema":{"type":"object","properties":{"column":{"type":"string"}},"required":["column"]}},
+{"name":"svg_chart","description":"Render a bar, line, pie, or scatter SVG chart (inline or saved safely to path).","inputSchema":{"type":"object","properties":{"kind":{"type":"string"},"x_col":{"type":"string"},"y_col":{"type":"string"},"path":{"type":"string"}},"required":["kind","x_col","y_col"]}},
+{"name":"xlsx_chart","description":"Export .xlsx with an embedded OOXML DrawingML chart (col, bar, line, or pie).","inputSchema":{"type":"object","properties":{"kind":{"type":"string"},"cat_col":{"type":"string"},"val_col":{"type":"string"},"path":{"type":"string"}},"required":["cat_col","val_col","path"]}},
 {"name":"data_quality","description":"Report empty cells, duplicates, type drift, and IQR outliers.","inputSchema":{"type":"object","properties":{}}},
 {"name":"ai_clean_suggestions","description":"Propose non-destructive cleaning and anomaly diffs (never auto-applied).","inputSchema":{"type":"object","properties":{}}},
 {"name":"diagnose_cell","description":"Explain a cell formula, list precedents, and diagnose errors.","inputSchema":{"type":"object","properties":{"cell":{"type":"string"}},"required":["cell"]}},
@@ -79,9 +86,11 @@ pub(crate) fn call_tool(state: &mut McpState, name: &str, args: &str) -> AppResu
         }
         "goal_seek" => tool_goal_seek(state, args),
         "export_sheet" => tool_export(state, &req_str(args, "path")?),
-        other => Err(AppError::InvalidInput(format!(
-            "unknown MCP tool '{other}'"
-        ))),
+        other => crate::mcp::tools_ext::call_tool_ext(state, other, args).unwrap_or_else(|| {
+            Err(AppError::InvalidInput(format!(
+                "unknown MCP tool '{other}'"
+            )))
+        }),
     }
 }
 
@@ -204,7 +213,10 @@ fn tool_export(state: &McpState, path_str: &str) -> AppResult<String> {
     Ok(format!("Exported to {path_str}"))
 }
 
-fn resolve_export_path(raw: &str, base_dir: Option<&Path>) -> AppResult<std::path::PathBuf> {
+pub(crate) fn resolve_export_path(
+    raw: &str,
+    base_dir: Option<&Path>,
+) -> AppResult<std::path::PathBuf> {
     use std::path::Component;
     if raw.is_empty() || raw.contains('\0') {
         return Err(AppError::InvalidInput("invalid export path".to_owned()));
@@ -244,7 +256,7 @@ fn resolve_export_path(raw: &str, base_dir: Option<&Path>) -> AppResult<std::pat
     Ok(canon_parent.join(file_name))
 }
 
-fn req_str(args: &str, key: &str) -> AppResult<String> {
+pub(crate) fn req_str(args: &str, key: &str) -> AppResult<String> {
     extract_str(args, key)
         .ok_or_else(|| AppError::InvalidInput(format!("missing required parameter '{key}'")))
 }
