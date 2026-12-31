@@ -189,19 +189,59 @@ fn tool_goal_seek(state: &McpState, args: &str) -> AppResult<String> {
 }
 
 fn tool_export(state: &McpState, path_str: &str) -> AppResult<String> {
-    let path = Path::new(path_str);
+    let path = resolve_export_path(path_str, state.base_dir.as_deref())?;
     match path
         .extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
         .as_deref()
     {
-        Some("json") => std::fs::write(path, sheet_to_json(&state.sheet))?,
-        Some("tsv") => std::fs::write(path, sheet_to_tsv(&state.sheet))?,
-        Some("html") => std::fs::write(path, export_html(&state.sheet, "rusty-csv report"))?,
-        _ => save_sheet(&state.sheet, path)?,
+        Some("json") => std::fs::write(&path, sheet_to_json(&state.sheet))?,
+        Some("tsv") => std::fs::write(&path, sheet_to_tsv(&state.sheet))?,
+        Some("html") => std::fs::write(&path, export_html(&state.sheet, "rusty-csv report"))?,
+        _ => save_sheet(&state.sheet, &path)?,
     }
     Ok(format!("Exported to {path_str}"))
+}
+
+fn resolve_export_path(raw: &str, base_dir: Option<&Path>) -> AppResult<std::path::PathBuf> {
+    use std::path::Component;
+    if raw.is_empty() || raw.contains('\0') {
+        return Err(AppError::InvalidInput("invalid export path".to_owned()));
+    }
+    let req = Path::new(raw);
+    if req.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(AppError::InvalidInput(
+            "path traversal ('..') is not allowed in MCP export".to_owned(),
+        ));
+    }
+    let Some(base) = base_dir else {
+        return Ok(req.to_path_buf());
+    };
+    let canon_base = std::fs::canonicalize(base)?;
+    let candidate = if req.is_relative() {
+        canon_base.join(req)
+    } else {
+        req.to_path_buf()
+    };
+    let Some(file_name) = candidate.file_name() else {
+        return Err(AppError::InvalidInput(
+            "export path must include a file name".to_owned(),
+        ));
+    };
+    let parent = candidate
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(&canon_base);
+    let canon_parent = std::fs::canonicalize(parent).map_err(|_| {
+        AppError::InvalidInput("export directory does not exist inside base dir".to_owned())
+    })?;
+    if !canon_parent.starts_with(&canon_base) {
+        return Err(AppError::InvalidInput(
+            "export path escapes allowed base directory".to_owned(),
+        ));
+    }
+    Ok(canon_parent.join(file_name))
 }
 
 fn req_str(args: &str, key: &str) -> AppResult<String> {
