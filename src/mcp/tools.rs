@@ -1,4 +1,4 @@
-//! MCP tool registry and execution handlers (28 agent-ready spreadsheet tools).
+//! MCP tool registry and execution handlers (31 agent-ready spreadsheet tools).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -8,7 +8,7 @@ use crate::analytics::{pivot_sum, sheet_to_json, sheet_to_tsv};
 use crate::analytics_ext::export_html;
 use crate::domain::sheet::parse_coords;
 use crate::error::{AppError, AppResult};
-use crate::formula::{eval_sheet_all, eval_sheet_formula, format_value};
+use crate::formula::{SheetResolver, eval_sheet_formula, format_value};
 use crate::grid::{GridView, render_grid};
 use crate::mcp::McpState;
 use crate::mcp::json::{extract_raw, extract_str};
@@ -21,7 +21,7 @@ use crate::quality::{format_profile, profile_sheet};
 use crate::recipe::fill_down;
 use crate::solver::goal_seek;
 
-/// Static JSON list of all 28 MCP tool descriptors returned by `tools/list`.
+/// Static JSON list of all 31 MCP tool descriptors returned by `tools/list`.
 pub(crate) fn tools_list_json() -> &'static str {
     r#"{"tools":[
 {"name":"sheet_info","description":"Return sheet dimensions, headers, types, and numeric summary stats.","inputSchema":{"type":"object","properties":{}}},
@@ -51,6 +51,9 @@ pub(crate) fn tools_list_json() -> &'static str {
 {"name":"ml_pca","description":"Run standardized PCA dimensionality reduction and report explained variance.","inputSchema":{"type":"object","properties":{"feature_cols":{"type":"string"},"components":{"type":"integer"}},"required":["feature_cols"]}},
 {"name":"insert_row","description":"Insert a blank, value-filled, or copied row at top, mid, bottom, or a 1-based row index.","inputSchema":{"type":"object","properties":{"position":{"type":"string"},"values":{"type":"string"},"copy_from_row":{"type":"integer"}}}},
 {"name":"delete_row","description":"Delete the row at top, mid, bottom, or a 1-based row index.","inputSchema":{"type":"object","properties":{"position":{"type":"string"}},"required":["position"]}},
+{"name":"auto_eda","description":"Generate a one-shot exploratory data analysis report (types, missing%, quantiles, MAD outliers, correlations).","inputSchema":{"type":"object","properties":{}}},
+{"name":"value_counts","description":"Compute sorted distinct value frequencies with percentages, cumulative %, and Unicode bars.","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"top":{"type":"integer"}},"required":["column"]}},
+{"name":"rolling_stats","description":"Compute O(N) sliding-window mean, sum, std, min, max, or zscore over a numeric column.","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"window":{"type":"integer"},"op":{"type":"string"}},"required":["column","window"]}},
 {"name":"export_sheet","description":"Save evaluated sheet as .csv, .rcf, .xlsx, .json, .tsv, or .html.","inputSchema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}
 ]}"#
 }
@@ -133,11 +136,9 @@ fn tool_set_cell(state: &mut McpState, args: &str) -> AppResult<String> {
     let cell = req_str(args, "cell")?;
     let val = req_str(args, "value")?;
     let (col, row) = state.sheet.set_input(&cell, &val)?;
-    let grid = eval_sheet_all(&state.sheet);
-    let rendered = grid
-        .get(row)
-        .and_then(|r| r.get(col))
-        .map_or_else(String::new, format_value);
+    let rendered = SheetResolver::new(&state.sheet)
+        .eval_coords(col, row)
+        .map_or_else(String::new, |v| format_value(&v));
     Ok(format!("Updated {cell} = {rendered}"))
 }
 

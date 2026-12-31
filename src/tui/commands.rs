@@ -150,7 +150,13 @@ impl TuiApp {
             "eval" => self.cmd_eval(&args),
             "addrow" => self.add_row(),
             "addcol" => self.add_col(args.first().copied()),
-            "stats" => self.mode = Mode::Stats,
+            "stats" => {
+                let summary = crate::ops::format_summary(
+                    &crate::ops::summarize_sheet(&self.sheet),
+                    self.sheet.nrows(),
+                );
+                self.show_modal("Column Statistics", summary);
+            }
             "help" => self.mode = Mode::Help,
             other => self.run_tool_command(other, &args),
         }

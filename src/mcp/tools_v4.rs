@@ -26,7 +26,7 @@ pub(crate) fn call_tool_v4(
         "ml_pca" => Some(tool_ml_pca(state, args)),
         "insert_row" => Some(tool_insert_row(state, args)),
         "delete_row" => Some(tool_delete_row(state, args)),
-        _ => None,
+        other => crate::mcp::tools_v5::call_tool_v5(state, other, args),
     }
 }
 

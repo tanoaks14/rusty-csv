@@ -11,6 +11,7 @@ mod json;
 mod tools;
 mod tools_ext;
 mod tools_v4;
+mod tools_v5;
 
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -330,6 +331,36 @@ mod tests {
         assert!(ins.contains("Inserted row 1 (total rows: 6)"));
         let del = call_mcp(&mut st, "delete_row", r#"{"position":"top"}"#);
         assert!(del.contains("Deleted row 1 (total rows: 5)"));
+        Ok(())
+    }
+
+    #[test]
+    fn mcp_v5_eda_freq_and_rolling() -> AppResult<()> {
+        let mut sheet = Sheet::new(vec!["cat".into(), "x".into(), "y".into()], vec![]);
+        for (i, (c, x, y)) in [
+            ("A", "10", "20"),
+            ("A", "20", "40"),
+            ("B", "30", "60"),
+            ("B", "40", "80"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            sheet.set_input(&format!("A{}", i + 1), c)?;
+            sheet.set_input(&format!("B{}", i + 1), x)?;
+            sheet.set_input(&format!("C{}", i + 1), y)?;
+        }
+        let mut st = McpState::new(sheet);
+        assert!(call_mcp(&mut st, "auto_eda", "{}").contains("Auto-EDA Report:"));
+        assert!(call_mcp(&mut st, "value_counts", r#"{"column":"cat"}"#).contains("50.00%"));
+        assert!(
+            call_mcp(
+                &mut st,
+                "rolling_stats",
+                r#"{"column":"x","window":2,"op":"mean"}"#
+            )
+            .contains("15.0")
+        );
         Ok(())
     }
 }

@@ -106,6 +106,12 @@ const COMMANDS: &[(&str, &str, &[Slot])] = &[
         &[Slot::RowPos],
     ),
     ("autofit", ":autofit [col|all]", &[Slot::Col]),
+    ("eda", ":eda", &[]),
+    ("freq", ":freq <col> [top]", &[Slot::Col]),
+    ("rolling", ":rolling <col> <win> [op]", &[Slot::Col]),
+    ("insertcol", ":insertcol [name]", &[]),
+    ("delcol", ":delcol [col]", &[Slot::Col]),
+    ("renamecol", ":renamecol <old> <new>", &[Slot::Col]),
     ("help", ":help", &[]),
 ];
 

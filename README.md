@@ -5,7 +5,7 @@ A fast, safe-Rust columnar spreadsheet engine, formula evaluator, interactive te
 - **Safe Rust (`unsafe_code = "forbid"`)** with strict Clippy pedantic lints (`unwrap_used`/`expect_used`/`panic` denied)
 - **Minimal dependencies** (`ratatui`, `crossterm`, and pure-Rust `miniz_oxide` only in default builds; optional `--features gpu` adds `wgpu` + `pollster`)
 - **485 Excel-compatible worksheet functions (~100% of Excel's ~480 standard library)** (Wave 1–10 incl. full legacy compat aliases, Bessel `BESSEL{I,J,K,Y}`, complex reciprocals `IM{CSC,SEC,COT,CSCH,SECH}`, matrix algebra `MUNIT`/`MDETERM`/`MINVERSE`/`MMULT`, `RANDARRAY`/`TRIMRANGE`/`PERCENTOF`, `LINEST`/`LOGEST`/`GROWTH`/`GROUPBY`, bond pricing `PRICE`/`YIELD`/`DURATION`/`MDURATION`/`VDB`/`ACCRINT`/`AMOR{DEGRC,LINC}`/`COUP*`, DB `DVAR`/`DVARP`/`DSTDEV`/`DSTDEVP`, byte-text `LENB`..`REPLACEB`, `ENCODEURL`/`HYPERLINK`, `AREAS`/`ISREF`/`ISFORMULA`/`CELL`/`INFO`, Excel 365 `BYCOL`/`MAKEARRAY`/`SORTBY`, `LET`/`LAMBDA`/`MAP`/`REDUCE`/`SCAN`/`BYROW`, structured **`Table[Col]` / `[@Col]`** refs, `Sheet2!A1`, `$A$1` — all 485 verified in [formula_matrix.rs](tests/formula_matrix.rs)) — see [docs/FUNCTION_PARITY.md](docs/FUNCTION_PARITY.md)
-- **Built-in SQL engine (`SELECT`/`WHERE`/`GROUP BY`/`ORDER BY`/`LIMIT`), time-series forecasting (`Holt`), `MAD` anomaly detection, `PCA`, Unicode histograms, NumPy I/O (`.npy`/`.npz`), classical ML (`ols`, `ridge`, `logistic`, `kmeans`), 2D cross-tab pivots, hash joins, SVG bar/line/pie/scatter+trendline charts, styled `.xlsx` export, and optional `--features gpu` Vulkan/WGSL compute**
+- **Built-in SQL engine (`SELECT`/`WHERE`/`GROUP BY`/`ORDER BY`/`LIMIT`), `auto_eda`, `value_counts`, `O(N)` `rolling_stats`, time-series forecasting (`Holt`), `MAD` anomaly detection, `PCA`, Unicode histograms, NumPy I/O (`.npy`/`.npz`), classical ML (`ols`, `ridge`, `logistic`, `kmeans`), 2D cross-tab pivots, hash joins, SVG bar/line/pie/scatter+trendline charts, styled `.xlsx` export, and optional `--features gpu` Vulkan/WGSL compute**
 
 ## Benchmarks
 
@@ -106,11 +106,14 @@ rusty-csv anomaly examples/demo.csv unit_price --threshold 3.5 --top 10
 rusty-csv forecast examples/demo.csv qty --steps 5
 rusty-csv pca examples/demo.csv qty,unit_price,discount --components 2
 rusty-csv hist examples/demo.csv unit_price --bins 10
+rusty-csv eda examples/demo.csv
+rusty-csv freq examples/demo.csv region --top 10
+rusty-csv rolling examples/demo.csv qty 5 --op mean
 ```
 
 ### MCP Server (Agent-Driven)
 
-Starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing 28 spreadsheet tools (`sheet_info`, `read_range`, `set_cell`, `eval_formula`, `list_functions`, `fill_down`, `sort_sheet`, `filter_rows`, `pivot_table`, `pivot_multi`, `crosstab`, `np_corr`, `ml_ols`, `ml_kmeans`, `sparkline`, `svg_chart`, `xlsx_chart`, `data_quality`, `ai_clean_suggestions`, `diagnose_cell`, `goal_seek`, `sql_query`, `anomaly_detect`, `ts_forecast`, `ml_pca`, `insert_row`, `delete_row`, `export_sheet`) with a canonicalized path-traversal guard on `export_sheet`, `svg_chart`, and `xlsx_chart`:
+Starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing 31 spreadsheet tools (`sheet_info`, `read_range`, `set_cell`, `eval_formula`, `list_functions`, `fill_down`, `sort_sheet`, `filter_rows`, `pivot_table`, `pivot_multi`, `crosstab`, `np_corr`, `ml_ols`, `ml_kmeans`, `sparkline`, `svg_chart`, `xlsx_chart`, `data_quality`, `ai_clean_suggestions`, `diagnose_cell`, `goal_seek`, `sql_query`, `anomaly_detect`, `ts_forecast`, `ml_pca`, `insert_row`, `delete_row`, `auto_eda`, `value_counts`, `rolling_stats`, `export_sheet`) with a canonicalized path-traversal guard on `export_sheet`, `svg_chart`, and `xlsx_chart` and sub-millisecond viewport-only 1M-row `read_range`/`set_cell`:
 
 ```json
 {

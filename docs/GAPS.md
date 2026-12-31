@@ -1,6 +1,6 @@
 # rusty-csv — Gap Analysis
 
-> **Historical snapshot:** this file records the gap audit at commit `d1b76f6`. Most items listed below (license, strict gate, Wave 1 formulas, recalc DAG, WAL, formula pushdown, P4/P5/P6, TUI, MCP, RCF v2, `.xlsx` reader) have since been implemented on `master`.
+> **Historical snapshot:** this file records the gap audit at commit `d1b76f6`. As of **`v1.0.0`**, all listed gaps (license, strict gate, 485/485 Excel functions, incremental recalc DAG, WAL, formula pushdown, P4/P5/P6, TUI row/col editing, 31-tool MCP, RCF v3, `.xlsx` reader & DrawingML charts, SQL engine, `auto_eda`, `value_counts`, `rolling_stats`, MAD anomaly, Holt forecast, PCA, GPU K-Means/GEMM) are implemented on `master`.
 
 **Snapshot:** commit `d1b76f6` (2026-12-30) on `master`.
 **State at snapshot:** 41 `.rs` modules, 254 tests green (242 unit + 9 integration + 3 doc),

@@ -1,4 +1,5 @@
-//! CLI handlers for `v0.8.0` wow analytics: `sql`, `anomaly`, `forecast`, `pca`, `hist`.
+//! CLI handlers for `v0.8.0`/`v1.0.0` analytics: `sql`, `anomaly`, `forecast`,
+//! `pca`, `hist`, `eda`, `freq`, `rolling`.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -12,7 +13,7 @@ use crate::ml::timeseries::{
 use crate::ops::load_sheet;
 use crate::sql::query_sheet;
 
-/// Dispatch `rusty-csv <sql|anomaly|forecast|pca|hist> ...`.
+/// Dispatch `rusty-csv <sql|anomaly|forecast|pca|hist|eda|freq|rolling> ...`.
 pub(crate) fn run_v4(cmd: &str, args: &[String]) -> AppResult<String> {
     match cmd {
         "sql" => run_sql(args),
@@ -20,8 +21,43 @@ pub(crate) fn run_v4(cmd: &str, args: &[String]) -> AppResult<String> {
         "forecast" => run_forecast(args),
         "pca" => run_pca(args),
         "hist" => run_hist(args),
+        "eda" => run_eda(args),
+        "freq" => run_freq(args),
+        "rolling" => run_rolling(args),
         other => Err(AppError::InvalidInput(format!("unknown command '{other}'"))),
     }
+}
+
+fn run_eda(args: &[String]) -> AppResult<String> {
+    let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+    crate::analytics_v1::auto_eda(&sheet)
+}
+
+fn run_freq(args: &[String]) -> AppResult<String> {
+    let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+    let col = req(args, 1, "column")?;
+    let top = flag_usize(args, "--top", 20)?;
+    let (total, items) = crate::analytics_v1::value_counts(&sheet, col, top)?;
+    Ok(crate::analytics_v1::format_value_counts(col, total, &items))
+}
+
+fn run_rolling(args: &[String]) -> AppResult<String> {
+    let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+    let col = req(args, 1, "column")?;
+    let window = req(args, 2, "window")?
+        .parse::<usize>()
+        .map_err(|_| AppError::InvalidInput("window must be an integer >= 2".into()))?;
+    let op = args
+        .iter()
+        .position(|a| a == "--op")
+        .and_then(|p| args.get(p + 1))
+        .map_or("mean", String::as_str);
+    let vals = column_numbers(&sheet, col)?;
+    let rep = crate::analytics_v1::rolling_stats(&vals, window, op)?;
+    Ok(format!(
+        "Rolling {}({col}, w={}): count={} min={:.4} max={:.4} mean={:.4}\n  head={:?}\n  tail={:?}\n",
+        rep.op, rep.window, rep.count, rep.min, rep.max, rep.mean, rep.head, rep.tail
+    ))
 }
 
 fn run_sql(args: &[String]) -> AppResult<String> {
