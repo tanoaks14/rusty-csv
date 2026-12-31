@@ -207,19 +207,19 @@ fn eval_permutationa(args: &[Value]) -> Value {
     }
 }
 
-fn cpx_cos(re: f64, im: f64) -> (f64, f64) {
+pub(crate) fn cpx_cos(re: f64, im: f64) -> (f64, f64) {
     (re.cos() * im.cosh(), -re.sin() * im.sinh())
 }
 
-fn cpx_sin(re: f64, im: f64) -> (f64, f64) {
+pub(crate) fn cpx_sin(re: f64, im: f64) -> (f64, f64) {
     (re.sin() * im.cosh(), re.cos() * im.sinh())
 }
 
-fn cpx_cosh(re: f64, im: f64) -> (f64, f64) {
+pub(crate) fn cpx_cosh(re: f64, im: f64) -> (f64, f64) {
     (re.cosh() * im.cos(), re.sinh() * im.sin())
 }
 
-fn cpx_sinh(re: f64, im: f64) -> (f64, f64) {
+pub(crate) fn cpx_sinh(re: f64, im: f64) -> (f64, f64) {
     (re.sinh() * im.cos(), re.cosh() * im.sin())
 }
 

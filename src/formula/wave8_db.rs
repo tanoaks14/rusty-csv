@@ -1,5 +1,6 @@
 //! Wave 8 Excel database functions:
-//! `DSUM`, `DAVERAGE`, `DCOUNT`, `DCOUNTA`, `DMIN`, `DMAX`, `DPRODUCT`, `DGET`.
+//! `DSUM`, `DAVERAGE`, `DCOUNT`, `DCOUNTA`, `DMIN`, `DMAX`, `DPRODUCT`, `DGET`,
+//! `DVAR`, `DVARP`, `DSTDEV`, `DSTDEVP`.
 
 use crate::domain::address::{col_to_index, index_to_col};
 use crate::domain::formula::{CellRef, Expr, FormulaError, Value};
@@ -18,6 +19,10 @@ pub(crate) fn try_eval(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Op
         "DMAX" => DbOp::Max,
         "DPRODUCT" => DbOp::Product,
         "DGET" => DbOp::Get,
+        "DVAR" => DbOp::Var,
+        "DVARP" => DbOp::VarP,
+        "DSTDEV" => DbOp::Stdev,
+        "DSTDEVP" => DbOp::StdevP,
         _ => return None,
     };
     Some(eval_db(args, resolver, op))
@@ -33,6 +38,10 @@ enum DbOp {
     Max,
     Product,
     Get,
+    Var,
+    VarP,
+    Stdev,
+    StdevP,
 }
 
 struct Rect {
@@ -179,5 +188,28 @@ fn reduce_db(matched: &[Option<Value>], op: DbOp) -> Value {
             [Some(v)] => v.clone(),
             _ => Value::Error(FormulaError::ValueError),
         },
+        DbOp::Var => var_of(&nums, true),
+        DbOp::VarP => var_of(&nums, false),
+        DbOp::Stdev => sqrt_val(var_of(&nums, true)),
+        DbOp::StdevP => sqrt_val(var_of(&nums, false)),
+    }
+}
+
+fn var_of(nums: &[f64], sample: bool) -> Value {
+    let min_len = if sample { 2 } else { 1 };
+    if nums.len() < min_len {
+        return Value::Error(FormulaError::DivByZero);
+    }
+    let cnt = f64::from(u32::try_from(nums.len()).unwrap_or(u32::MAX));
+    let mean = nums.iter().copied().sum::<f64>() / cnt;
+    let ss: f64 = nums.iter().map(|v| (v - mean) * (v - mean)).sum();
+    let denom = if sample { cnt - 1.0 } else { cnt };
+    Value::Number(ss / denom)
+}
+
+fn sqrt_val(v: Value) -> Value {
+    match v {
+        Value::Number(n) => Value::Number(n.sqrt()),
+        other => other,
     }
 }

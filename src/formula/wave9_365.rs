@@ -251,7 +251,7 @@ fn eval_coupdays(args: &[Value]) -> Value {
     Value::Number(year_days / freq)
 }
 
-fn next_rand_unit() -> f64 {
+pub(crate) fn next_rand_unit() -> f64 {
     let mut cur = RNG_STATE.load(AtomicOrdering::Relaxed);
     if cur == 0 {
         let nanos = SystemTime::now()
