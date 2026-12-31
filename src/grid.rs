@@ -6,7 +6,7 @@ use std::ops::Range;
 use crate::domain::address::index_to_col;
 use crate::domain::formula::Value;
 use crate::domain::sheet::Sheet;
-use crate::formula::{eval_sheet_all, format_value};
+use crate::formula::{SheetResolver, format_value};
 
 /// Maximum displayed width for any single column.
 const MAX_COL_WIDTH: usize = 24;
@@ -39,15 +39,29 @@ pub fn render_grid(sheet: &Sheet, view: &GridView) -> String {
     if sheet.ncols() == 0 {
         return "(empty sheet)\n".to_owned();
     }
-    let matrix = eval_sheet_all(sheet);
     let col_start = view.col_offset.min(sheet.ncols());
     let col_end = col_start.saturating_add(view.col_limit).min(sheet.ncols());
     let row_start = view.row_offset.min(sheet.nrows());
     let row_end = row_start.saturating_add(view.row_limit).min(sheet.nrows());
 
+    let resolver = SheetResolver::new(sheet);
+    let mut window = Vec::with_capacity(row_end.saturating_sub(row_start));
+    for r in row_start..row_end {
+        let mut row_vals = Vec::with_capacity(col_end.saturating_sub(col_start));
+        for c in col_start..col_end {
+            row_vals.push(
+                resolver
+                    .eval_coords(c, r)
+                    .unwrap_or_else(|| Value::Text(String::new())),
+            );
+        }
+        window.push(row_vals);
+    }
+
     let row_num_w = row_end.max(1).to_string().len().max(3);
     let widths: Vec<usize> = (col_start..col_end)
-        .map(|c| measure_col_width(sheet, &matrix, c, row_start, row_end))
+        .enumerate()
+        .map(|(off, c)| measure_col_width(sheet, &window, c, off))
         .collect();
 
     let mut out = String::new();
@@ -58,10 +72,10 @@ pub fn render_grid(sheet: &Sheet, view: &GridView) -> String {
     push_header_row(&mut out, sheet, row_num_w, col_start, &widths);
     out.push_str(&sep);
 
-    for (row_idx, row) in matrix.iter().enumerate().take(row_end).skip(row_start) {
-        let _ = write!(out, "| {:>row_num_w$} ", row_idx + 1);
+    for (win_r, row) in window.iter().enumerate() {
+        let _ = write!(out, "| {:>row_num_w$} ", row_start + win_r + 1);
         for (offset, &width) in widths.iter().enumerate() {
-            let val = &row[col_start + offset];
+            let val = &row[offset];
             let text = truncate(&format_value(val), width);
             if matches!(val, Value::Number(_)) {
                 let _ = write!(out, "| {text:>width$} ");
@@ -76,18 +90,12 @@ pub fn render_grid(sheet: &Sheet, view: &GridView) -> String {
     out
 }
 
-fn measure_col_width(
-    sheet: &Sheet,
-    matrix: &[Vec<Value>],
-    col: usize,
-    row_start: usize,
-    row_end: usize,
-) -> usize {
+fn measure_col_width(sheet: &Sheet, window: &[Vec<Value>], col: usize, offset: usize) -> usize {
     let mut width = MIN_COL_WIDTH
         .max(index_to_col(col).chars().count())
         .max(sheet.headers()[col].chars().count());
-    for row in matrix.iter().take(row_end).skip(row_start) {
-        let len = format_value(&row[col]).chars().count();
+    for row in window {
+        let len = format_value(&row[offset]).chars().count();
         width = width.max(len);
     }
     width.min(MAX_COL_WIDTH)

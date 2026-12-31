@@ -12,6 +12,7 @@ pub mod formula;
 pub mod predicate;
 pub mod schema;
 pub mod sheet;
+pub mod sheet_cols;
 pub mod sheet_rows;
 pub mod table;
 pub mod workbook;
