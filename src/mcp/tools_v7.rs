@@ -23,8 +23,16 @@ pub(crate) fn call_tool_v7(
         "data_table" => Some(tool_data_table(state, args)),
         "xlsx_inspect_meta" => Some(tool_xlsx_inspect_meta(state, args)),
         "xlsx_export_rich" => Some(tool_xlsx_export_rich(state, args)),
+        "parquet_info" => Some(tool_parquet_info(state, args)),
         _ => None,
     }
+}
+
+fn tool_parquet_info(state: &McpState, args: &str) -> AppResult<String> {
+    let raw = req_str(args, "path")?;
+    let path = resolve_export_path(&raw, state.base_dir.as_deref())?;
+    let info = crate::storage::parquet_read::inspect_parquet(&path)?;
+    Ok(crate::storage::parquet_read::format_parquet_info(&info))
 }
 
 fn tool_xlsx_inspect_meta(state: &McpState, args: &str) -> AppResult<String> {

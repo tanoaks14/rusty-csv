@@ -215,7 +215,7 @@ pub(crate) fn xml_escape(input: &str) -> String {
     out
 }
 
-fn crc32(bytes: &[u8]) -> u32 {
+pub(crate) fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFF_u32;
     for &b in bytes {
         crc ^= u32::from(b);

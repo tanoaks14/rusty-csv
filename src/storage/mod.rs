@@ -13,9 +13,14 @@
 pub mod codec;
 pub mod csv;
 pub mod paged_csv;
+mod parquet_dec;
+mod parquet_meta;
+pub mod parquet_read;
+pub mod parquet_write;
 pub mod query;
 pub mod reader;
 pub mod stream_csv;
+pub(crate) mod thrift;
 pub mod wal;
 pub mod writer;
 pub mod xlsx;

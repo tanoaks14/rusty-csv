@@ -18,7 +18,14 @@ use crate::solver_multi::{
 pub(crate) fn is_v5_cmd(cmd: &str) -> bool {
     matches!(
         cmd,
-        "fuzzydedup" | "fuzzyjoin" | "page" | "solver" | "datatable" | "xlsxmeta" | "evalnamed"
+        "fuzzydedup"
+            | "fuzzyjoin"
+            | "page"
+            | "solver"
+            | "datatable"
+            | "xlsxmeta"
+            | "evalnamed"
+            | "parquetinfo"
     )
 }
 
@@ -56,8 +63,14 @@ pub(crate) fn run_v5(cmd: &str, args: &[String]) -> AppResult<String> {
         "datatable" => run_datatable(args),
         "xlsxmeta" => run_xlsxmeta(args),
         "evalnamed" => run_evalnamed(args),
+        "parquetinfo" => run_parquetinfo(args),
         other => Err(AppError::InvalidInput(format!("unknown command '{other}'"))),
     }
+}
+
+fn run_parquetinfo(args: &[String]) -> AppResult<String> {
+    let info = crate::storage::parquet_read::inspect_parquet(req(args, 0, "file.parquet")?)?;
+    Ok(crate::storage::parquet_read::format_parquet_info(&info))
 }
 
 fn run_xlsxmeta(args: &[String]) -> AppResult<String> {

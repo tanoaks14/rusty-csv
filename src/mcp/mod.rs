@@ -532,4 +532,29 @@ mod tests {
         assert!(bad.contains("\"isError\":true"), "got {bad}");
         Ok(())
     }
+
+    #[test]
+    fn mcp_v11_parquet_export_and_info() -> AppResult<()> {
+        let mut s = Sheet::new(vec!["region".into(), "qty".into()], vec![]);
+        s.set_input("A1", "North")?;
+        s.set_input("B1", "12")?;
+        s.set_input("A2", "South")?;
+        s.set_input("B2", "24")?;
+        let base = std::env::temp_dir().join(format!("rusty-csv-mcp-v11-{}", std::process::id()));
+        std::fs::create_dir_all(&base)?;
+        let _guard = DirGuard(base.clone());
+        let mut st = McpState::with_base_dir(s, base.clone());
+        let exp = call_mcp(&mut st, "export_sheet", r#"{"path":"data.parquet"}"#);
+        assert!(exp.contains("\"isError\":false"), "got {exp}");
+        let info = call_mcp(&mut st, "parquet_info", r#"{"path":"data.parquet"}"#);
+        assert!(
+            info.contains("rows=2") && info.contains("GZIP"),
+            "got {info}"
+        );
+        let back = crate::storage::parquet_read::read_parquet(base.join("data.parquet"))?;
+        assert_eq!(back.nrows(), 2);
+        let bad = call_mcp(&mut st, "parquet_info", r#"{"path":"../escape.parquet"}"#);
+        assert!(bad.contains("\"isError\":true"), "got {bad}");
+        Ok(())
+    }
 }
