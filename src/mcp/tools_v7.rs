@@ -1,4 +1,5 @@
-//! Extended MCP tools (`v1.5.0+`): `solve_model`, `data_table`.
+//! Extended MCP tools (`v1.5.0`/`v1.6.0`): `solve_model`, `data_table`,
+//! `xlsx_inspect_meta`, `xlsx_export_rich`.
 
 use std::fmt::Write as _;
 
@@ -6,7 +7,7 @@ use crate::error::AppResult;
 use crate::grid::{GridView, render_grid};
 use crate::mcp::McpState;
 use crate::mcp::json::extract_str;
-use crate::mcp::tools::req_str;
+use crate::mcp::tools::{req_str, resolve_export_path};
 use crate::solver_multi::{
     SolverSpec, data_table_2d, parse_constraints, parse_objective, parse_sweep, solve_constrained,
 };
@@ -20,8 +21,64 @@ pub(crate) fn call_tool_v7(
     match name {
         "solve_model" => Some(tool_solve_model(state, args)),
         "data_table" => Some(tool_data_table(state, args)),
+        "xlsx_inspect_meta" => Some(tool_xlsx_inspect_meta(state, args)),
+        "xlsx_export_rich" => Some(tool_xlsx_export_rich(state, args)),
         _ => None,
     }
+}
+
+fn tool_xlsx_inspect_meta(state: &McpState, args: &str) -> AppResult<String> {
+    let raw = req_str(args, "path")?;
+    let path = resolve_export_path(&raw, state.base_dir.as_deref())?;
+    let meta = crate::storage::xlsx_meta::read_xlsx_metadata(&path)?;
+    Ok(crate::storage::xlsx_meta::format_xlsx_metadata(&meta))
+}
+
+fn tool_xlsx_export_rich(state: &McpState, args: &str) -> AppResult<String> {
+    let raw = req_str(args, "path")?;
+    let path = resolve_export_path(&raw, state.base_dir.as_deref())?;
+    let mut named_ranges = crate::formula::NamedRanges::new();
+    if let Some(nr_s) = extract_str(args, "named_ranges") {
+        for part in nr_s.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+            if let Some((k, v)) = part.split_once('=') {
+                named_ranges.define(k.trim(), v.trim())?;
+            }
+        }
+    }
+    let merged_cells = extract_str(args, "merges")
+        .map(|ms| {
+            ms.split(';')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|m| (0_usize, m.to_owned()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let comments = extract_str(args, "comments")
+        .map(|cs| {
+            cs.split(';')
+                .map(str::trim)
+                .filter_map(|part| {
+                    let (cell, text) = part.split_once(':')?;
+                    Some(crate::storage::xlsx_meta::CellComment {
+                        sheet_idx: 0,
+                        cell_ref: cell.trim().to_owned(),
+                        author: "mcp".to_owned(),
+                        text: text.trim().to_owned(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let meta = crate::storage::xlsx_meta::XlsxMetadata {
+        named_ranges,
+        merged_cells,
+        comments,
+        styles_xml: None,
+    };
+    let wb = crate::domain::workbook::Workbook::new("Sheet1".to_owned(), state.sheet.clone());
+    crate::storage::xlsx_meta::write_workbook_xlsx_with_meta(&path, &wb, &meta)?;
+    Ok(format!("Exported rich XLSX to {raw}"))
 }
 
 fn tool_solve_model(state: &McpState, args: &str) -> AppResult<String> {

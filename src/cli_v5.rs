@@ -1,4 +1,5 @@
-//! CLI handlers for `v1.3.0+` commands: `fuzzydedup`, `fuzzyjoin`, `page`, `solver`, `datatable`.
+//! CLI handlers for `v1.3.0+` commands: `fuzzydedup`, `fuzzyjoin`, `page`, `solver`,
+//! `datatable`, `xlsxmeta`, `evalnamed`.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -17,7 +18,7 @@ use crate::solver_multi::{
 pub(crate) fn is_v5_cmd(cmd: &str) -> bool {
     matches!(
         cmd,
-        "fuzzydedup" | "fuzzyjoin" | "page" | "solver" | "datatable"
+        "fuzzydedup" | "fuzzyjoin" | "page" | "solver" | "datatable" | "xlsxmeta" | "evalnamed"
     )
 }
 
@@ -53,8 +54,24 @@ pub(crate) fn run_v5(cmd: &str, args: &[String]) -> AppResult<String> {
         "page" => run_page(args),
         "solver" => run_solver(args),
         "datatable" => run_datatable(args),
+        "xlsxmeta" => run_xlsxmeta(args),
+        "evalnamed" => run_evalnamed(args),
         other => Err(AppError::InvalidInput(format!("unknown command '{other}'"))),
     }
+}
+
+fn run_xlsxmeta(args: &[String]) -> AppResult<String> {
+    let meta = crate::storage::xlsx_meta::read_xlsx_metadata(req(args, 0, "file.xlsx")?)?;
+    Ok(crate::storage::xlsx_meta::format_xlsx_metadata(&meta))
+}
+
+fn run_evalnamed(args: &[String]) -> AppResult<String> {
+    let path = Path::new(req(args, 0, "file.xlsx")?);
+    let formula = req(args, 1, "formula")?;
+    let sheet = load_sheet(path)?;
+    let meta = crate::storage::xlsx_meta::read_xlsx_metadata(path)?;
+    let val = crate::formula::eval_sheet_formula_named(&sheet, &meta.named_ranges, formula)?;
+    Ok(format!("{}\n", crate::formula::format_value(&val)))
 }
 
 fn run_solver(args: &[String]) -> AppResult<String> {

@@ -1,4 +1,5 @@
-//! TUI handlers for `v1.5.0` commands: `:solver`, `:datatable`.
+//! TUI handlers for `v1.5.0`/`v1.6.0` commands: `:solver`, `:datatable`,
+//! `:defname`, `:evalnamed`, `:note`, `:merge`, `:exportmeta`.
 
 use std::fmt::Write as _;
 
@@ -15,9 +16,164 @@ impl TuiApp {
         match cmd {
             "solver" => self.tool_solver(args),
             "datatable" => self.tool_datatable(args),
+            "defname" => self.tool_defname(args),
+            "evalnamed" => self.tool_evalnamed(args),
+            "note" => self.tool_note(args),
+            "merge" => self.tool_merge(args),
+            "exportmeta" => self.tool_exportmeta(args),
             _ => return false,
         }
         true
+    }
+
+    fn tool_defname(&mut self, args: &[&str]) {
+        let (Some(&name), Some(&target)) = (args.first(), args.get(1)) else {
+            "Usage: :defname <name> <target>".clone_into(&mut self.status);
+            return;
+        };
+        let mut names = self.load_named_ranges();
+        if let Err(err) = names.define(name, target) {
+            self.status = format!("Defname error: {err}");
+            return;
+        }
+        self.upsert_meta_row("__names", &["name", "target"], &[name, target]);
+        self.status = format!("Defined name {} = {target}", name.to_ascii_uppercase());
+    }
+
+    fn tool_evalnamed(&mut self, args: &[&str]) {
+        if args.is_empty() {
+            "Usage: :evalnamed <formula>".clone_into(&mut self.status);
+            return;
+        }
+        let expr = args.join(" ");
+        let names = self.load_named_ranges();
+        match crate::formula::eval_sheet_formula_named(&self.sheet, &names, &expr) {
+            Ok(v) => self.status = format!("= {}", crate::formula::format_value(&v)),
+            Err(err) => self.status = format!("Eval error: {err}"),
+        }
+    }
+
+    fn tool_note(&mut self, args: &[&str]) {
+        let cell = crate::domain::address::format_cell_ref(
+            self.viewport.cursor_col,
+            self.viewport.cursor_row,
+        );
+        if args.is_empty() {
+            let found = self
+                .meta_rows("__notes")
+                .into_iter()
+                .rev()
+                .find(|r| r.first().is_some_and(|c| c == &cell));
+            self.status = found.map_or_else(
+                || format!("No note on {cell}"),
+                |r| format!("Note {cell}: {}", r.get(1).map_or("", String::as_str)),
+            );
+            return;
+        }
+        let text = args.join(" ");
+        self.upsert_meta_row("__notes", &["cell", "text"], &[&cell, &text]);
+        self.status = format!("Saved note on {cell}");
+    }
+
+    fn tool_merge(&mut self, args: &[&str]) {
+        let Some(&region) = args.first() else {
+            "Usage: :merge <A1:C1>".clone_into(&mut self.status);
+            return;
+        };
+        self.upsert_meta_row("__merges", &["region"], &[region]);
+        self.status = format!("Recorded merge region {region}");
+    }
+
+    fn tool_exportmeta(&mut self, args: &[&str]) {
+        let Some(&dest) = args.first() else {
+            "Usage: :exportmeta <file.xlsx>".clone_into(&mut self.status);
+            return;
+        };
+        let named_ranges = self.load_named_ranges();
+        let merged_cells = self
+            .meta_rows("__merges")
+            .into_iter()
+            .filter_map(|r| r.into_iter().next().map(|m| (0_usize, m)))
+            .collect();
+        let comments = self
+            .meta_rows("__notes")
+            .into_iter()
+            .filter_map(|r| {
+                Some(crate::storage::xlsx_meta::CellComment {
+                    sheet_idx: 0,
+                    cell_ref: r.first()?.clone(),
+                    author: "rusty-csv".to_owned(),
+                    text: r.get(1)?.clone(),
+                })
+            })
+            .collect();
+        let meta = crate::storage::xlsx_meta::XlsxMetadata {
+            named_ranges,
+            merged_cells,
+            comments,
+            styles_xml: None,
+        };
+        let wb = crate::domain::workbook::Workbook::new("Sheet1".to_owned(), self.sheet.clone());
+        match crate::storage::xlsx_meta::write_workbook_xlsx_with_meta(dest, &wb, &meta) {
+            Ok(()) => self.status = format!("Exported rich XLSX to {dest}"),
+            Err(err) => self.status = format!("Export error: {err}"),
+        }
+    }
+
+    fn load_named_ranges(&self) -> crate::formula::NamedRanges {
+        let mut names = crate::formula::NamedRanges::new();
+        for r in self.meta_rows("__names") {
+            if let (Some(k), Some(v)) = (r.first(), r.get(1)) {
+                let _ = names.define(k, v);
+            }
+        }
+        names
+    }
+
+    fn meta_rows(&self, tab: &str) -> Vec<Vec<String>> {
+        self.meta
+            .extras
+            .view
+            .workbook
+            .as_ref()
+            .and_then(|wb| wb.get_sheet(tab))
+            .map(|s| {
+                s.rows()
+                    .iter()
+                    .map(|row| {
+                        row.iter()
+                            .map(|c| match c {
+                                CellEntry::Value(v) => crate::formula::format_value(v),
+                                _ => String::new(),
+                            })
+                            .collect()
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn upsert_meta_row(&mut self, tab: &str, headers: &[&str], vals: &[&str]) {
+        let wb = self.ensure_workbook();
+        let prev = wb.active_index();
+        let mut rows = wb
+            .get_sheet(tab)
+            .map(|s| s.rows().to_vec())
+            .unwrap_or_default();
+        rows.push(
+            vals.iter()
+                .map(|s| CellEntry::Value(Value::Text((*s).to_owned())))
+                .collect(),
+        );
+        let sheet = crate::domain::sheet::Sheet::new(
+            headers.iter().map(|s| (*s).to_owned()).collect(),
+            rows,
+        );
+        if let Some(idx) = wb.find_index(tab) {
+            let _ = wb.delete_sheet(idx);
+        }
+        let _ = wb.add_sheet(tab, sheet);
+        let _ = wb.switch_to(prev.min(wb.len().saturating_sub(1)));
     }
 
     fn tool_solver(&mut self, args: &[&str]) {

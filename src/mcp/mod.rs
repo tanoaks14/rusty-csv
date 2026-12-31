@@ -507,4 +507,29 @@ mod tests {
         assert!(dt.contains("16"), "got {dt}");
         Ok(())
     }
+
+    #[test]
+    fn mcp_v10_xlsx_rich_meta_and_guard() -> AppResult<()> {
+        let mut s = Sheet::new(vec!["item".into(), "price".into()], vec![]);
+        s.set_input("A1", "Book")?;
+        s.set_input("B1", "25")?;
+        let base = std::env::temp_dir().join(format!("rusty-csv-mcp-v10-{}", std::process::id()));
+        std::fs::create_dir_all(&base)?;
+        let _guard = DirGuard(base.clone());
+        let mut st = McpState::with_base_dir(s, base);
+        let exp = call_mcp(
+            &mut st,
+            "xlsx_export_rich",
+            r#"{"path":"rich.xlsx","named_ranges":"UNIT=B2","merges":"A1:B1","comments":"B2:Check"}"#,
+        );
+        assert!(exp.contains("\"isError\":false"), "got {exp}");
+        let meta = call_mcp(&mut st, "xlsx_inspect_meta", r#"{"path":"rich.xlsx"}"#);
+        assert!(
+            meta.contains("UNIT") && meta.contains("A1:B1") && meta.contains("Check"),
+            "got {meta}"
+        );
+        let bad = call_mcp(&mut st, "xlsx_export_rich", r#"{"path":"../escape.xlsx"}"#);
+        assert!(bad.contains("\"isError\":true"), "got {bad}");
+        Ok(())
+    }
 }
