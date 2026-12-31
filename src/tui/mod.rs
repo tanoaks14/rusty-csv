@@ -22,6 +22,7 @@ mod tools_ai;
 mod tools_v3;
 mod tools_v4;
 mod tools_v5;
+mod tools_v6;
 mod types;
 
 use std::io;

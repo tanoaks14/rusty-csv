@@ -12,6 +12,7 @@ mod tools;
 mod tools_ext;
 mod tools_v4;
 mod tools_v5;
+mod tools_v6;
 
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -386,6 +387,57 @@ mod tests {
         );
         let aml = call_mcp(&mut st, "ml_automl", r#"{"target_col":"y"}"#);
         assert!(aml.contains("AutoML Leaderboard") && aml.contains("GBDT"));
+        Ok(())
+    }
+
+    #[test]
+    fn mcp_v7_fuzzy_dedup_join_and_diff() -> AppResult<()> {
+        let mut sheet = Sheet::new(vec!["name".into(), "val".into()], vec![]);
+        for (i, (n, v)) in [
+            ("Microsoft", "10"),
+            ("Microsfot", "20"),
+            ("Apple Inc", "30"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            sheet.set_input(&format!("A{}", i + 1), n)?;
+            sheet.set_input(&format!("B{}", i + 1), v)?;
+        }
+        let base = std::env::temp_dir().join(format!("rusty-csv-mcp-v7-{}", std::process::id()));
+        std::fs::create_dir_all(&base)?;
+        let _guard = DirGuard(base.clone());
+        std::fs::write(base.join("tiers.csv"), "company,tier\nMicrosof,gold\n")?;
+        std::fs::write(
+            base.join("old.csv"),
+            "name,val\nMicrosoft,10\nMicrosfot,20\nApple Inc,99\n",
+        )?;
+        let mut st = McpState::with_base_dir(sheet, base);
+        let dedup = call_mcp(
+            &mut st,
+            "fuzzy_dedup",
+            r#"{"column":"name","threshold":0.85}"#,
+        );
+        assert!(dedup.contains("duplicates_removed=1"), "got {dedup}");
+        let join = call_mcp(
+            &mut st,
+            "fuzzy_join",
+            r#"{"right_path":"tiers.csv","left_col":"name","right_col":"company","threshold":0.82}"#,
+        );
+        assert!(
+            join.contains("gold") && join.contains("_fuzzy_score"),
+            "got {join}"
+        );
+        let bad = call_mcp(
+            &mut st,
+            "fuzzy_join",
+            r#"{"right_path":"../escape.csv","left_col":"name","right_col":"company"}"#,
+        );
+        assert!(bad.contains("\"isError\":true"), "got {bad}");
+        let diff = call_mcp(&mut st, "sheet_diff", r#"{"other_path":"old.csv"}"#);
+        assert!(diff.contains("'99' -> '30'"), "got {diff}");
+        let bad_diff = call_mcp(&mut st, "sheet_diff", r#"{"other_path":"../escape.csv"}"#);
+        assert!(bad_diff.contains("\"isError\":true"), "got {bad_diff}");
         Ok(())
     }
 }

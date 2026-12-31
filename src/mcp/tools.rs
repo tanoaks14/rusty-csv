@@ -1,4 +1,4 @@
-//! MCP tool registry and execution handlers (33 agent-ready spreadsheet tools).
+//! MCP tool registry and execution handlers (36 agent-ready spreadsheet tools).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -21,7 +21,7 @@ use crate::quality::{format_profile, profile_sheet};
 use crate::recipe::fill_down;
 use crate::solver::goal_seek;
 
-/// Static JSON list of all 33 MCP tool descriptors returned by `tools/list`.
+/// Static JSON list of all 36 MCP tool descriptors returned by `tools/list`.
 pub(crate) fn tools_list_json() -> &'static str {
     r#"{"tools":[
 {"name":"sheet_info","description":"Return sheet dimensions, headers, types, and numeric summary stats.","inputSchema":{"type":"object","properties":{}}},
@@ -56,6 +56,9 @@ pub(crate) fn tools_list_json() -> &'static str {
 {"name":"rolling_stats","description":"Compute O(N) sliding-window mean, sum, std, min, max, or zscore over a numeric column.","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"window":{"type":"integer"},"op":{"type":"string"}},"required":["column","window"]}},
 {"name":"braille_plot","description":"Render a high-resolution Unicode Braille chart (line, scatter+OLS, box, or bar).","inputSchema":{"type":"object","properties":{"kind":{"type":"string"},"x_col":{"type":"string"},"y_col":{"type":"string"}},"required":["kind","x_col"]}},
 {"name":"ml_automl","description":"Run an 80/20 AutoML regression leaderboard comparing OLS, Ridge, and histogram-binned GBDT with feature importances.","inputSchema":{"type":"object","properties":{"target_col":{"type":"string"},"feature_cols":{"type":"string"}},"required":["target_col"]}},
+{"name":"fuzzy_dedup","description":"Detect and report near-duplicate rows using bucketed Jaro-Winkler similarity.","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"threshold":{"type":"number"}},"required":["column"]}},
+{"name":"fuzzy_join","description":"Left fuzzy join the active sheet with another CSV/RCF inside base_dir using Jaro-Winkler matching.","inputSchema":{"type":"object","properties":{"right_path":{"type":"string"},"left_col":{"type":"string"},"right_col":{"type":"string"},"threshold":{"type":"number"}},"required":["right_path","left_col","right_col"]}},
+{"name":"sheet_diff","description":"Compare the active sheet against another CSV/RCF inside base_dir and report cell diffs.","inputSchema":{"type":"object","properties":{"other_path":{"type":"string"}},"required":["other_path"]}},
 {"name":"export_sheet","description":"Save evaluated sheet as .csv, .rcf, .xlsx, .json, .tsv, or .html.","inputSchema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}
 ]}"#
 }

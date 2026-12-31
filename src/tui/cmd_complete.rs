@@ -118,6 +118,15 @@ const COMMANDS: &[(&str, &str, &[Slot])] = &[
         &[Slot::PlotKind, Slot::Col, Slot::Col],
     ),
     ("automl", ":automl <target_col> [f1,f2,...]", &[Slot::Col]),
+    ("fuzzydedup", ":fuzzydedup <col> [threshold]", &[Slot::Col]),
+    (
+        "fuzzyjoin",
+        ":fuzzyjoin <file> <l_col> <r_col> [thr]",
+        &[Slot::Any, Slot::Col],
+    ),
+    ("snapshot", ":snapshot", &[]),
+    ("diffsnap", ":diffsnap", &[]),
+    ("difffile", ":difffile <other_file>", &[]),
     ("help", ":help", &[]),
 ];
 
