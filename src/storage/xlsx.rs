@@ -44,6 +44,10 @@ pub fn build_workbook_xlsx_bytes(wb: &Workbook) -> AppResult<Vec<u8>> {
         "xl/_rels/workbook.xml.rels".to_owned(),
         workbook_rels_xml(wb.len()),
     ));
+    files.push((
+        "xl/styles.xml".to_owned(),
+        crate::storage::xlsx_styles::styles_xml(),
+    ));
     for (idx, (_, sheet)) in wb.sheets().iter().enumerate() {
         let xml = worksheet_xml(sheet);
         files.push((format!("xl/worksheets/sheet{}.xml", idx + 1), xml));
@@ -57,7 +61,8 @@ fn content_types_xml(sheet_count: usize) -> Vec<u8> {
 <Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
 <Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\
 <Default Extension=\"xml\" ContentType=\"application/xml\"/>\
-<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>",
+<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>\
+<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>",
     );
     for i in 1..=sheet_count {
         let _ = write!(
@@ -106,6 +111,11 @@ fn workbook_rels_xml(sheet_count: usize) -> Vec<u8> {
             "<Relationship Id=\"rId{i}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet{i}.xml\"/>"
         );
     }
+    let styles_id = sheet_count + 1;
+    let _ = write!(
+        s,
+        "<Relationship Id=\"rId{styles_id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>"
+    );
     s.push_str("</Relationships>");
     s.into_bytes()
 }
@@ -114,15 +124,30 @@ fn worksheet_xml(sheet: &Sheet) -> Vec<u8> {
     let matrix = eval_sheet_all(sheet);
     let mut s = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
-<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>",
+<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\
+<sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews>",
     );
-    // Header row (Excel row 1).
+    s.push_str("<cols>");
+    for (c, hdr) in sheet.headers().iter().enumerate() {
+        let mut w = hdr.chars().count();
+        for row in matrix.iter().take(200) {
+            w = w.max(format_value(&row[c]).chars().count());
+        }
+        let col_1 = c + 1;
+        let width = (w + 3).clamp(10, 42);
+        let _ = write!(
+            s,
+            "<col min=\"{col_1}\" max=\"{col_1}\" width=\"{width}\" customWidth=\"1\"/>"
+        );
+    }
+    s.push_str("</cols><sheetData>");
+    // Header row (Excel row 1, bold dark fill s="1").
     s.push_str("<row r=\"1\">");
     for (c, hdr) in sheet.headers().iter().enumerate() {
         let r_ref = format!("{}1", index_to_col(c));
         let _ = write!(
             s,
-            "<c r=\"{r_ref}\" t=\"inlineStr\"><is><t>{}</t></is></c>",
+            "<c r=\"{r_ref}\" s=\"1\" t=\"inlineStr\"><is><t>{}</t></is></c>",
             xml_escape(hdr)
         );
     }

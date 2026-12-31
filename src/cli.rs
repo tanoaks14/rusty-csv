@@ -113,10 +113,12 @@ pub fn parse_args(args: &[String]) -> AppResult<Command> {
             path: PathBuf::from(req(rest, 0, "file")?),
         }),
         "pivot" | "spark" | "dedup" | "export" | "chart" | "goalseek" | "ai" | "diff"
-        | "profile" | "recipe" | "np" | "ml" => Ok(Command::Extra {
-            cmd: cmd.to_owned(),
-            args: rest.to_vec(),
-        }),
+        | "profile" | "recipe" | "np" | "ml" | "join" | "crosstab" | "svgchart" => {
+            Ok(Command::Extra {
+                cmd: cmd.to_owned(),
+                args: rest.to_vec(),
+            })
+        }
         "shell" | "open" => Ok(Command::Shell {
             path: PathBuf::from(req(rest, 0, "file")?),
         }),
@@ -144,6 +146,11 @@ pub fn run_command(cmd: &Command) -> AppResult<String> {
         }
         Command::Extra { cmd, args } if cmd == "np" => crate::cli_ml::run_np(args),
         Command::Extra { cmd, args } if cmd == "ml" => crate::cli_ml::run_ml(args),
+        Command::Extra { cmd, args }
+            if matches!(cmd.as_str(), "join" | "crosstab" | "svgchart") =>
+        {
+            crate::cli_v3::run_v3(cmd, args)
+        }
         Command::Extra { cmd, args } => crate::cli_extra::run_extra(cmd, args),
         Command::Filter { .. } | Command::Sort { .. } => run_transform(cmd),
         Command::Shell { .. } | Command::Tui { .. } | Command::Mcp { .. } => {

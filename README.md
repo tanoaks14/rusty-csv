@@ -4,8 +4,8 @@ A fast, safe-Rust columnar spreadsheet engine, formula evaluator, interactive te
 
 - **Safe Rust (`unsafe_code = "forbid"`)** with strict Clippy pedantic lints (`unwrap_used`/`expect_used`/`panic` denied)
 - **Minimal dependencies** (`ratatui`, `crossterm`, and pure-Rust `miniz_oxide` only in default builds; optional `--features gpu` adds `wgpu` + `pollster`)
-- **175 Excel-compatible worksheet functions** (Wave 1: 36/36 = 100%, plus `LET`/`INDIRECT`/`OFFSET`, Wave 2 & Wave 3 math, trig, stats, text incl. `TEXTSPLIT`, date/time, financial incl. `IRR`/`XIRR`/`RATE`/`NPER`, dotted aliases like `STDEV.P`/`MODE.SNGL`/`RANK.EQ`, `Sheet2!A1`, `$A$1`, dynamic arrays — all 175 verified in [formula_matrix.rs](tests/formula_matrix.rs)) — see [docs/FUNCTION_PARITY.md](docs/FUNCTION_PARITY.md)
-- **Built-in NumPy I/O (`.npy`/`.npz`), classical ML (`ols`, `ridge`, `logistic`, `kmeans`), and optional `--features gpu` Vulkan/WGSL compute**
+- **184 Excel-compatible worksheet functions** (Wave 1: 36/36 = 100%, `LET`, `LAMBDA`, `MAP`, `REDUCE`, `SCAN`, `BYROW`, `INDIRECT`, `OFFSET`, `SUBTOTAL`, `AGGREGATE`, `TRANSPOSE`, `RANK.AVG`, `#` spill ref, `@` implicit intersection, `NamedRanges`, `IRR`/`XIRR`/`RATE`/`NPER`, `TEXTSPLIT`, dotted aliases, `Sheet2!A1`, `$A$1`, dynamic arrays — all 184 verified in [formula_matrix.rs](tests/formula_matrix.rs)) — see [docs/FUNCTION_PARITY.md](docs/FUNCTION_PARITY.md)
+- **Built-in NumPy I/O (`.npy`/`.npz`), classical ML (`ols`, `ridge`, `logistic`, `kmeans`), 2D cross-tab pivots, hash joins, SVG bar/line/pie/scatter+trendline charts, styled `.xlsx` export, and optional `--features gpu` Vulkan/WGSL compute**
 
 ## Benchmarks
 
@@ -85,7 +85,11 @@ rusty-csv eval examples/demo.csv '=LET(x, SUM(D1:D10), y, x * 2, y + 1)'
 rusty-csv eval examples/demo.csv '=SUMIFS(D1:D10,C1:C10,"North",D1:D10,">=10")'
 rusty-csv pivot examples/demo.csv region,in_stock qty --agg sum,avg,min,max,count,median
 rusty-csv chart examples/demo.csv region qty --agg sum --top 10
-rusty-csv chart examples/demo.csv region qty --svg > chart.svg
+rusty-csv crosstab examples/demo.csv region in_stock qty sum
+rusty-csv join left.csv right.csv id --how left
+rusty-csv svgchart examples/demo.csv pie region qty > pie.svg
+rusty-csv svgchart examples/demo.csv line region qty > line.svg
+rusty-csv svgchart examples/demo.csv scatter qty unit_price > scatter.svg
 rusty-csv export examples/demo.csv html --chart region qty > report.html
 rusty-csv np corr examples/demo.csv qty,unit_price,discount
 rusty-csv np export-npz examples/demo.csv demo.npz
@@ -115,9 +119,9 @@ Starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing 13 spreadsheet t
 
 ## Current Limitations
 
-- **`.xlsx` styling & charts:** opens/writes stored (method 0) and reads DEFLATE (method 8) `.xlsx` workbooks with shared/inline strings, numbers, booleans, row-shifted formulas, and multi-sheet tabs, but does not preserve Excel cell styles, pivot caches, or embedded `.xlsx` charts.
-- **Function coverage:** 175 of ~480 Excel functions (`LAMBDA`/structured table refs not yet implemented).
-- **No `mmap` / explicit SIMD intrinsics yet:** deliberately kept under `unsafe_code = "forbid"`.
+- **`.xlsx` fidelity:** exports bold shaded headers, thin borders, frozen header row, auto-sized column widths, and row-shifted formulas (`xl/styles.xml`); reads stored (method 0) & DEFLATE (method 8) multi-sheet workbooks. Does not preserve arbitrary Excel themes, pivot caches, or embedded `.xlsx` charts.
+- **Function coverage:** 184 of ~480 Excel functions (specialized legacy/engineering/statistical distributions and structured `Table[Col]` refs not yet implemented).
+- **UI / collaboration:** TUI + CLI + MCP only (no web/desktop GUI, VBA macros, or real-time multi-user co-editing).
 
 ## Development
 
