@@ -36,7 +36,8 @@ pub(crate) fn call(name: &str, args: &[Value]) -> Option<Value> {
             .or_else(|| crate::formula::wave5_misc::call(name, args))
             .or_else(|| crate::formula::wave6_dist::call(name, args))
             .or_else(|| crate::formula::wave7_base::call(name, args))
-            .or_else(|| crate::formula::wave7_complex::call(name, args)),
+            .or_else(|| crate::formula::wave7_complex::call(name, args))
+            .or_else(|| crate::formula::wave7_math::call(name, args)),
     }
 }
 
