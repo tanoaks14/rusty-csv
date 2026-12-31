@@ -12,6 +12,7 @@ pub mod diff;
 pub mod domain;
 pub mod error;
 pub mod formula;
+pub mod gpu;
 pub mod grid;
 pub mod mcp;
 pub mod ml;

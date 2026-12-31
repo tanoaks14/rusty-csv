@@ -88,7 +88,14 @@ fn np_export_npz(table: &Table, out_path: &Path) -> AppResult<String> {
 
 /// Dispatch `rusty-csv ml <subcmd> ...`.
 pub(crate) fn run_ml(args: &[String]) -> AppResult<String> {
-    let sub = req(args, 0, "ml subcommand (ols|ridge|logistic|kmeans)")?;
+    let sub = req(args, 0, "ml subcommand (ols|ridge|logistic|kmeans|bench)")?;
+    if sub == "bench" {
+        let size = args
+            .get(1)
+            .and_then(|s| s.parse::<usize>().ok())
+            .unwrap_or(1024);
+        return crate::gpu::benchmark_gpu_vs_cpu(size, size, size);
+    }
     let table = load_table(Path::new(req(args, 1, "file")?))?;
     let feat_names: Vec<&str> = req(args, 2, "feature_cols")?.split(',').collect();
     let (x, n, d) = build_feature_matrix(&table, &feat_names)?;
@@ -97,7 +104,7 @@ pub(crate) fn run_ml(args: &[String]) -> AppResult<String> {
         "logistic" => ml_logistic(&table, (&x, n, d), args),
         "kmeans" => ml_kmeans(&x, n, d, req(args, 3, "k")?),
         other => Err(AppError::InvalidInput(format!(
-            "unknown ml subcommand '{other}' (use ols, ridge, logistic, kmeans)"
+            "unknown ml subcommand '{other}' (use ols, ridge, logistic, kmeans, bench)"
         ))),
     }
 }
