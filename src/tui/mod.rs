@@ -6,6 +6,7 @@
 
 mod chrome;
 mod clipboard;
+mod cmd_catalog;
 mod cmd_complete;
 mod commands;
 mod input_buf;
@@ -23,6 +24,7 @@ mod tools_v3;
 mod tools_v4;
 mod tools_v5;
 mod tools_v6;
+mod tools_v7;
 mod types;
 
 use std::io;

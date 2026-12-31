@@ -23,7 +23,7 @@ pub(crate) fn call_tool_v6(
         "fuzzy_join" => Some(tool_fuzzy_join(state, args)),
         "sheet_diff" => Some(tool_sheet_diff(state, args)),
         "paged_read" => Some(tool_paged_read(state, args)),
-        _ => None,
+        other => crate::mcp::tools_v7::call_tool_v7(state, other, args),
     }
 }
 

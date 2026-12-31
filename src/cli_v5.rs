@@ -1,5 +1,6 @@
-//! CLI handlers for `v1.3.0+` commands: `fuzzydedup`, `fuzzyjoin`, `page`.
+//! CLI handlers for `v1.3.0+` commands: `fuzzydedup`, `fuzzyjoin`, `page`, `solver`, `datatable`.
 
+use std::fmt::Write as _;
 use std::path::Path;
 
 use crate::error::{AppError, AppResult};
@@ -8,6 +9,41 @@ use crate::fuzzy::{
 };
 use crate::grid::{GridView, render_grid};
 use crate::ops::{load_sheet, save_sheet};
+use crate::solver_multi::{
+    SolverSpec, data_table_2d, parse_constraints, parse_objective, parse_sweep, solve_constrained,
+};
+
+/// Return `true` if `cmd` is handled by [`run_v5`].
+pub(crate) fn is_v5_cmd(cmd: &str) -> bool {
+    matches!(
+        cmd,
+        "fuzzydedup" | "fuzzyjoin" | "page" | "solver" | "datatable"
+    )
+}
+
+/// Return `true` if `cmd` is any extended non-core CLI subcommand.
+pub(crate) fn is_extra_cmd(cmd: &str) -> bool {
+    is_v5_cmd(cmd)
+        || matches!(
+            cmd,
+            "pivot"
+                | "spark"
+                | "dedup"
+                | "export"
+                | "chart"
+                | "goalseek"
+                | "ai"
+                | "diff"
+                | "profile"
+                | "recipe"
+                | "np"
+                | "ml"
+                | "join"
+                | "crosstab"
+                | "svgchart"
+                | "xlsxchart"
+        )
+}
 
 /// Dispatch `v1.3.0+` CLI commands.
 pub(crate) fn run_v5(cmd: &str, args: &[String]) -> AppResult<String> {
@@ -15,8 +51,58 @@ pub(crate) fn run_v5(cmd: &str, args: &[String]) -> AppResult<String> {
         "fuzzydedup" => run_fuzzydedup(args),
         "fuzzyjoin" => run_fuzzyjoin(args),
         "page" => run_page(args),
+        "solver" => run_solver(args),
+        "datatable" => run_datatable(args),
         other => Err(AppError::InvalidInput(format!("unknown command '{other}'"))),
     }
+}
+
+fn run_solver(args: &[String]) -> AppResult<String> {
+    let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+    let obj_cell = req(args, 1, "obj_cell")?;
+    let objective = parse_objective(req(args, 2, "max|min|val:N")?)?;
+    let var_cells: Vec<String> = req(args, 3, "var1,var2,...")?
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let constraints = match flag_str(args, "--where") {
+        Some(raw) => parse_constraints(raw)?,
+        None => Vec::new(),
+    };
+    let res = solve_constrained(
+        &sheet,
+        &SolverSpec {
+            objective_cell: obj_cell.to_owned(),
+            objective,
+            var_cells,
+            constraints,
+            max_iters: 2_000,
+        },
+    )?;
+    let mut out = format!(
+        "Solver ({obj_cell}): objective={:.6} feasible={} max_violation={:.6} iterations={}\n",
+        res.objective, res.feasible, res.max_violation, res.iterations
+    );
+    for (cell, val) in res.values {
+        let _ = writeln!(out, "  {cell} = {val:.6}");
+    }
+    Ok(out)
+}
+
+fn run_datatable(args: &[String]) -> AppResult<String> {
+    let sheet = load_sheet(Path::new(req(args, 0, "file")?))?;
+    let f_cell = req(args, 1, "formula_cell")?;
+    let r_cell = req(args, 2, "row_cell")?;
+    let r_vals = parse_sweep(req(args, 3, "row_vals")?)?;
+    let c_opt = match (args.get(4), args.get(5)) {
+        (Some(cc), Some(cvs)) => Some((cc.as_str(), parse_sweep(cvs)?)),
+        _ => None,
+    };
+    let col_spec = c_opt.as_ref().map(|(c, v)| (*c, v.as_slice()));
+    let tbl = data_table_2d(&sheet, f_cell, (r_cell, &r_vals), col_spec)?;
+    Ok(render_grid(&tbl, &GridView::default()))
 }
 
 fn run_page(args: &[String]) -> AppResult<String> {

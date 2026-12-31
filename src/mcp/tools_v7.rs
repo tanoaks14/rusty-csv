@@ -1,0 +1,75 @@
+//! Extended MCP tools (`v1.5.0+`): `solve_model`, `data_table`.
+
+use std::fmt::Write as _;
+
+use crate::error::AppResult;
+use crate::grid::{GridView, render_grid};
+use crate::mcp::McpState;
+use crate::mcp::json::extract_str;
+use crate::mcp::tools::req_str;
+use crate::solver_multi::{
+    SolverSpec, data_table_2d, parse_constraints, parse_objective, parse_sweep, solve_constrained,
+};
+
+/// Dispatch `v1.5.0+` MCP solver and data-table tools; returns `None` if unhandled.
+pub(crate) fn call_tool_v7(
+    state: &mut McpState,
+    name: &str,
+    args: &str,
+) -> Option<AppResult<String>> {
+    match name {
+        "solve_model" => Some(tool_solve_model(state, args)),
+        "data_table" => Some(tool_data_table(state, args)),
+        _ => None,
+    }
+}
+
+fn tool_solve_model(state: &McpState, args: &str) -> AppResult<String> {
+    let obj_cell = req_str(args, "objective_cell")?;
+    let goal = parse_objective(&req_str(args, "goal")?)?;
+    let vars_raw = req_str(args, "var_cells")?;
+    let var_cells: Vec<String> = vars_raw
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let constraints = match extract_str(args, "constraints") {
+        Some(raw) if !raw.trim().is_empty() => parse_constraints(&raw)?,
+        _ => Vec::new(),
+    };
+    let res = solve_constrained(
+        &state.sheet,
+        &SolverSpec {
+            objective_cell: obj_cell.clone(),
+            objective: goal,
+            var_cells,
+            constraints,
+            max_iters: 2_000,
+        },
+    )?;
+    let mut out = format!(
+        "Solver ({obj_cell}): objective={:.6} feasible={} max_violation={:.6} iterations={}\n",
+        res.objective, res.feasible, res.max_violation, res.iterations
+    );
+    for (cell, val) in res.values {
+        let _ = writeln!(out, "{cell} = {val:.6}");
+    }
+    Ok(out)
+}
+
+fn tool_data_table(state: &McpState, args: &str) -> AppResult<String> {
+    let f_cell = req_str(args, "formula_cell")?;
+    let r_cell = req_str(args, "row_cell")?;
+    let r_vals = parse_sweep(&req_str(args, "row_values")?)?;
+    let c_opt = match (
+        extract_str(args, "col_cell"),
+        extract_str(args, "col_values"),
+    ) {
+        (Some(cc), Some(cvs)) => Some((cc, parse_sweep(&cvs)?)),
+        _ => None,
+    };
+    let col_spec = c_opt.as_ref().map(|(c, v)| (c.as_str(), v.as_slice()));
+    let tbl = data_table_2d(&state.sheet, &f_cell, (&r_cell, &r_vals), col_spec)?;
+    Ok(render_grid(&tbl, &GridView::default()))
+}

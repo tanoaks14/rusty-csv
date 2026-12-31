@@ -13,6 +13,7 @@ mod tools_ext;
 mod tools_v4;
 mod tools_v5;
 mod tools_v6;
+mod tools_v7;
 
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -468,6 +469,42 @@ mod tests {
             r#"{"path":"../escape.csv","offset":0,"limit":3}"#,
         );
         assert!(bad.contains("\"isError\":true"), "got {bad}");
+        Ok(())
+    }
+
+    #[test]
+    fn mcp_v9_solver_and_data_table() -> AppResult<()> {
+        let mut s = Sheet::new(
+            vec![
+                "x".into(),
+                "y".into(),
+                "obj".into(),
+                "c1".into(),
+                "c2".into(),
+            ],
+            vec![],
+        );
+        s.set_input("A1", "0")?;
+        s.set_input("B1", "0")?;
+        s.set_input("C1", "=3*A1+5*B1")?;
+        s.set_input("D1", "=A1+2*B1")?;
+        s.set_input("E1", "=2*A1+B1")?;
+        let mut st = McpState::new(s);
+        let sol = call_mcp(
+            &mut st,
+            "solve_model",
+            r#"{"objective_cell":"C1","goal":"max","var_cells":"A1,B1","constraints":"D1<=10;E1<=8;A1>=0;B1>=0"}"#,
+        );
+        assert!(
+            sol.contains("feasible=true") && sol.contains("objective=26"),
+            "got {sol}"
+        );
+        let dt = call_mcp(
+            &mut st,
+            "data_table",
+            r#"{"formula_cell":"C1","row_cell":"A1","row_values":"1,2","col_cell":"B1","col_values":"1,2"}"#,
+        );
+        assert!(dt.contains("16"), "got {dt}");
         Ok(())
     }
 }
