@@ -11,7 +11,6 @@ use crate::mcp::McpState;
 use crate::mcp::json::{extract_raw, extract_str};
 use crate::mcp::tools::req_str;
 use crate::ml::timeseries::{detect_anomalies_mad, fit_pca, holt_linear_forecast};
-use crate::sql::query_sheet;
 
 /// Dispatch `v0.8.0`/`v0.9.0` MCP tools; returns `None` if `name` is not handled here.
 pub(crate) fn call_tool_v4(
@@ -32,7 +31,7 @@ pub(crate) fn call_tool_v4(
 
 fn tool_sql_query(state: &McpState, args: &str) -> AppResult<String> {
     let query = req_str(args, "query")?;
-    let res = query_sheet(&state.sheet, &query)?;
+    let res = crate::sql::query_sheet_in_dir(&state.sheet, &query, state.base_dir.as_deref())?;
     Ok(render_grid(&res, &GridView::default()))
 }
 
