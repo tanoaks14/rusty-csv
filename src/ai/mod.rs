@@ -62,20 +62,11 @@ pub struct ProposedDiff {
 /// whitespace collapsing, and `#ERR` diagnostics). Never mutates `sheet`.
 pub fn suggest_cleaning(sheet: &Sheet) -> Vec<ProposedDiff> {
     let mut diffs = Vec::new();
+    let mut buf = String::new();
     let matrix = eval_sheet_all(sheet);
     for (r, row) in sheet.rows().iter().enumerate() {
         for (c, entry) in row.iter().enumerate() {
-            if let CellEntry::Value(Value::Text(s)) = entry {
-                let cleaned = s.split_whitespace().collect::<Vec<_>>().join(" ");
-                if cleaned != *s {
-                    diffs.push(ProposedDiff {
-                        cell_ref: format_cell_ref(c, r),
-                        before: s.clone(),
-                        after: cleaned,
-                        reason: "collapse/trim extra whitespace".to_owned(),
-                    });
-                }
-            }
+            check_text_whitespace(entry, c, r, &mut buf, &mut diffs);
             if let Some(Value::Error(err)) = matrix.get(r).and_then(|row_v| row_v.get(c)) {
                 diffs.push(ProposedDiff {
                     cell_ref: format_cell_ref(c, r),
@@ -87,6 +78,33 @@ pub fn suggest_cleaning(sheet: &Sheet) -> Vec<ProposedDiff> {
         }
     }
     diffs
+}
+
+fn check_text_whitespace(
+    entry: &CellEntry,
+    col: usize,
+    row: usize,
+    buf: &mut String,
+    diffs: &mut Vec<ProposedDiff>,
+) {
+    let CellEntry::Value(Value::Text(s)) = entry else {
+        return;
+    };
+    buf.clear();
+    for (idx, word) in s.split_whitespace().enumerate() {
+        if idx > 0 {
+            buf.push(' ');
+        }
+        buf.push_str(word);
+    }
+    if buf.as_str() != s.as_str() {
+        diffs.push(ProposedDiff {
+            cell_ref: format_cell_ref(col, row),
+            before: s.clone(),
+            after: buf.clone(),
+            reason: "collapse/trim extra whitespace".to_owned(),
+        });
+    }
 }
 
 /// Produce a plain-language explanation for a formula expression.
