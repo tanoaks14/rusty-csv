@@ -14,14 +14,16 @@ pub(crate) fn call(name: &str, args: &[Value]) -> Option<Value> {
         "HARMEAN" => Some(harmean(&nums)),
         "AVEDEV" => Some(avedev(&nums)),
         "DEVSQ" => Some(devsq(&nums)),
-        "STDEVP" | "STDEV.P" => Some(variance(&nums, false).map_or_else(
-            || Value::Error(FormulaError::DivByZero),
-            |v| Value::Number(v.sqrt()),
-        )),
-        "STDEV.S" => Some(variance(&nums, true).map_or_else(
-            || Value::Error(FormulaError::DivByZero),
-            |v| Value::Number(v.sqrt()),
-        )),
+        "STDEVP" | "STDEV.P" => Some(
+            variance(&nums, false).map_or(Value::Error(FormulaError::DivByZero), |v| {
+                Value::Number(v.sqrt())
+            }),
+        ),
+        "STDEV.S" => Some(
+            variance(&nums, true).map_or(Value::Error(FormulaError::DivByZero), |v| {
+                Value::Number(v.sqrt())
+            }),
+        ),
         "VARP" | "VAR.P" => Some(
             variance(&nums, false).map_or(Value::Error(FormulaError::DivByZero), Value::Number),
         ),

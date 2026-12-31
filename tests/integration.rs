@@ -59,13 +59,20 @@ fn cleanup(path: &Path) {
     let _ = std::fs::remove_file(path);
 }
 
+struct TempFile(std::path::PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 #[test]
 fn round_trip_all_column_types() -> AppResult<()> {
     let table = sample_table()?;
-    let path = temp_path("roundtrip");
-    writer::write_table(&path, &table)?;
-    let read_back = reader::read_table(&path)?;
-    cleanup(&path);
+    let guard = TempFile(temp_path("roundtrip"));
+    writer::write_table(&guard.0, &table)?;
+    let read_back = reader::read_table(&guard.0)?;
     assert_eq!(read_back, table);
     Ok(())
 }
