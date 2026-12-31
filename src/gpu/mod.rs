@@ -3,10 +3,14 @@
 #[cfg(feature = "gpu")]
 mod engine;
 #[cfg(feature = "gpu")]
+mod kmeans_gpu;
+#[cfg(feature = "gpu")]
 mod shaders;
 
 #[cfg(feature = "gpu")]
 pub use engine::{GpuContext, benchmark_gpu_vs_cpu};
+#[cfg(feature = "gpu")]
+pub use kmeans_gpu::GpuKMeansSession;
 
 /// Whether this binary was compiled with the `gpu` feature enabled.
 pub const fn gpu_enabled() -> bool {

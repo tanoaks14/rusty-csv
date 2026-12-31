@@ -22,7 +22,11 @@ use crate::formula::lexer::Token;
 /// Returns [`AppError::InvalidInput`] on unexpected tokens, an unclosed
 /// parenthesis, or trailing input.
 pub(crate) fn parse(tokens: &[Token]) -> AppResult<Expr> {
-    let mut parser = Parser { tokens, pos: 0 };
+    let mut parser = Parser {
+        tokens,
+        pos: 0,
+        let_depth: 0,
+    };
     let expr = parser.parse_cmp()?;
     if parser.pos < tokens.len() {
         return Err(AppError::InvalidInput(
@@ -35,6 +39,7 @@ pub(crate) fn parse(tokens: &[Token]) -> AppResult<Expr> {
 struct Parser<'a> {
     tokens: &'a [Token],
     pos: usize,
+    let_depth: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -167,6 +172,16 @@ impl<'a> Parser<'a> {
             Token::CellRef(text) => self.parse_cell_or_range(text),
             Token::Ident(name) => {
                 if !matches!(self.peek(), Some(Token::LParen)) {
+                    if self.let_depth > 0 {
+                        return Ok(Expr::Call {
+                            name: format!(
+                                "{}{}",
+                                crate::formula::meta_fns::LET_PREFIX,
+                                name.to_ascii_uppercase()
+                            ),
+                            args: Vec::new(),
+                        });
+                    }
                     return Err(AppError::InvalidInput(format!(
                         "unknown identifier '{name}' in formula"
                     )));
@@ -212,6 +227,10 @@ impl<'a> Parser<'a> {
     /// Parse a function call; the opening `(` has already been verified.
     fn parse_call(&mut self, name: &str) -> AppResult<Expr> {
         self.advance()?;
+        let is_let = name.eq_ignore_ascii_case("LET");
+        if is_let {
+            self.let_depth += 1;
+        }
         let mut args = Vec::new();
         if !matches!(self.peek(), Some(Token::RParen)) {
             loop {
@@ -220,12 +239,18 @@ impl<'a> Parser<'a> {
                     Some(Token::Comma) => self.pos += 1,
                     Some(Token::RParen) => break,
                     _ => {
+                        if is_let {
+                            self.let_depth -= 1;
+                        }
                         return Err(AppError::InvalidInput(
                             "expected ',' or ')' in formula".to_owned(),
                         ));
                     }
                 }
             }
+        }
+        if is_let {
+            self.let_depth -= 1;
         }
         match self.advance()? {
             Token::RParen => Ok(Expr::Call {

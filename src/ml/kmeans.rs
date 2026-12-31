@@ -90,11 +90,12 @@ pub fn fit_kmeans_device(
         }
         let mut centroids = init_centroids(x, rows, feats, clusters);
         let x_f32: Vec<f32> = x.iter().map(|&v| f64_to_f32(v)).collect();
+        let session = crate::gpu::GpuKMeansSession::new(&ctx, &x_f32, rows, feats, clusters)?;
         let mut labels = vec![0_usize; rows];
         let mut inertia = 0.0;
         for _ in 0..50 {
             let c_f32: Vec<f32> = centroids.iter().map(|&v| f64_to_f32(v)).collect();
-            let dists = ctx.pairwise_l2_f32(&x_f32, &c_f32, (rows, feats, clusters))?;
+            let dists = session.assign_dists(&c_f32)?;
             let mut changed = false;
             inertia = 0.0;
             for row_i in 0..rows {
