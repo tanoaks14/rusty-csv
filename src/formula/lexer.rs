@@ -30,6 +30,8 @@ pub(crate) enum Token {
     CellRef(String),
     Colon,
     Comma,
+    Hash,
+    At,
     /// An identifier that is not `TRUE`/`FALSE` or a cell reference — a
     /// function-name candidate, held as its raw source text (e.g. `"SUM"`).
     Ident(String),
@@ -82,6 +84,8 @@ fn op_token(c: char) -> Option<Token> {
         ')' => Some(Token::RParen),
         ':' => Some(Token::Colon),
         ',' => Some(Token::Comma),
+        '#' => Some(Token::Hash),
+        '@' => Some(Token::At),
         _ => None,
     }
 }
@@ -256,7 +260,7 @@ mod tests {
 
     #[test]
     fn rejects_unrecognized_character() {
-        assert!(lex("1 @ 2").is_err());
+        assert!(lex("1 ? 2").is_err());
     }
 
     #[test]

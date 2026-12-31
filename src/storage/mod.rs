@@ -19,6 +19,7 @@ pub mod wal;
 pub mod writer;
 pub mod xlsx;
 pub mod xlsx_read;
+mod xlsx_styles;
 pub(crate) mod zip_read;
 
 /// File magic identifying RCF files.

@@ -12,9 +12,11 @@ pub mod dag;
 mod dynamic;
 mod evaluator;
 mod function;
+mod lambda;
 mod lexer;
 mod lookup;
 mod meta_fns;
+pub mod named;
 mod parser;
 pub mod pushdown;
 mod pushdown_cond;
@@ -32,11 +34,13 @@ mod wave3_fin_logic;
 mod wave3_math;
 mod wave3_stats;
 mod wave3_text_date;
+mod wave4_compat;
 
 use crate::domain::formula::Value;
 use crate::error::AppResult;
 pub use autocomplete::{FUNCTION_NAMES, suggest_completions};
 pub use dag::{Coord, DepGraph, extract_precedents};
+pub use named::{NamedRanges, eval_sheet_formula_named};
 pub use pushdown::try_eval_table_fast;
 pub use resolver::{MapResolver, NoResolver, Resolver};
 pub use sheet_eval::{

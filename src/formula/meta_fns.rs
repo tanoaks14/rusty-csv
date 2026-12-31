@@ -19,9 +19,9 @@ pub(crate) fn try_eval(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Op
     }
 }
 
-struct LetResolver<'a> {
-    parent: &'a dyn Resolver,
-    vars: HashMap<String, Value>,
+pub(crate) struct LetResolver<'a> {
+    pub(crate) parent: &'a dyn Resolver,
+    pub(crate) vars: HashMap<String, Value>,
 }
 
 impl Resolver for LetResolver<'_> {
@@ -64,7 +64,7 @@ fn eval_let_in(args: &[Expr], parent: &LetResolver<'_>) -> Value {
     eval_scoped(&args[args.len() - 1], &scope)
 }
 
-fn eval_scoped(expr: &Expr, scope: &LetResolver<'_>) -> Value {
+pub(crate) fn eval_scoped(expr: &Expr, scope: &LetResolver<'_>) -> Value {
     match expr {
         Expr::Call { name, args } if args.is_empty() && name.starts_with(LET_PREFIX) => scope
             .vars

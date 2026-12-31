@@ -169,25 +169,26 @@ impl<'a> Parser<'a> {
             Token::True => Ok(Expr::Bool(true)),
             Token::False => Ok(Expr::Bool(false)),
             Token::String(text) => Ok(Expr::Text(text.clone())),
-            Token::CellRef(text) => self.parse_cell_or_range(text),
-            Token::Ident(name) => {
-                if !matches!(self.peek(), Some(Token::LParen)) {
-                    if self.let_depth > 0 {
-                        return Ok(Expr::Call {
-                            name: format!(
-                                "{}{}",
-                                crate::formula::meta_fns::LET_PREFIX,
-                                name.to_ascii_uppercase()
-                            ),
-                            args: Vec::new(),
-                        });
-                    }
-                    return Err(AppError::InvalidInput(format!(
-                        "unknown identifier '{name}' in formula"
-                    )));
-                }
-                self.parse_call(name)
+            Token::At => {
+                let inner = self.parse_primary()?;
+                Ok(Expr::Call {
+                    name: "IMPLICIT_AT".to_owned(),
+                    args: vec![inner],
+                })
             }
+            Token::CellRef(text) => {
+                let expr = self.parse_cell_or_range(text)?;
+                if matches!(self.peek(), Some(Token::Hash)) {
+                    self.pos += 1;
+                    Ok(Expr::Call {
+                        name: "SPILL_REF".to_owned(),
+                        args: vec![expr],
+                    })
+                } else {
+                    Ok(expr)
+                }
+            }
+            Token::Ident(name) => self.parse_ident_expr(name),
             Token::LParen => {
                 let inner = self.parse_cmp()?;
                 match self.advance()? {
@@ -200,6 +201,25 @@ impl<'a> Parser<'a> {
                     .to_owned(),
             )),
         }
+    }
+
+    fn parse_ident_expr(&mut self, name: &str) -> AppResult<Expr> {
+        if !matches!(self.peek(), Some(Token::LParen)) {
+            if self.let_depth > 0 {
+                return Ok(Expr::Call {
+                    name: format!(
+                        "{}{}",
+                        crate::formula::meta_fns::LET_PREFIX,
+                        name.to_ascii_uppercase()
+                    ),
+                    args: Vec::new(),
+                });
+            }
+            return Err(AppError::InvalidInput(format!(
+                "unknown identifier '{name}' in formula"
+            )));
+        }
+        self.parse_call(name)
     }
 
     /// Parse a cell reference, extending it to `start:end` when a `:` follows.
@@ -227,7 +247,7 @@ impl<'a> Parser<'a> {
     /// Parse a function call; the opening `(` has already been verified.
     fn parse_call(&mut self, name: &str) -> AppResult<Expr> {
         self.advance()?;
-        let is_let = name.eq_ignore_ascii_case("LET");
+        let is_let = name.eq_ignore_ascii_case("LET") || name.eq_ignore_ascii_case("LAMBDA");
         if is_let {
             self.let_depth += 1;
         }
