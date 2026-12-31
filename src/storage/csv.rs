@@ -98,15 +98,18 @@ pub fn read_csv(input: &str) -> AppResult<Table> {
         }
         data.push(row);
     }
+    let mut col_values: Vec<Vec<String>> =
+        (0..ncols).map(|_| Vec::with_capacity(data.len())).collect();
+    for row in data {
+        for (col, cell) in row.into_iter().enumerate() {
+            col_values[col].push(cell);
+        }
+    }
     let mut schema_cols = Vec::with_capacity(ncols);
     let mut columns = Vec::with_capacity(ncols);
-    for (col, def) in header.iter().enumerate() {
-        let values: Vec<String> = data.iter().map(|row| row[col].clone()).collect();
+    for (name, values) in header.into_iter().zip(col_values) {
         let kind = infer_column(&values);
-        schema_cols.push(ColumnDef {
-            name: def.clone(),
-            kind,
-        });
+        schema_cols.push(ColumnDef { name, kind });
         columns.push(build_column(kind, values)?);
     }
     Table::new(Schema::new(schema_cols)?, columns)
@@ -167,46 +170,57 @@ fn parse_bool(v: &str) -> AppResult<bool> {
 /// across a CSV round-trip (`2.0` stays `"2.0"` and re-imports as Float).
 pub fn write_csv(table: &Table) -> AppResult<String> {
     let mut out = String::new();
-    let header: Vec<String> = table
-        .schema()
-        .columns()
-        .iter()
-        .map(|c| escape_field(&c.name))
-        .collect();
-    out.push_str(&header.join(","));
+    for (idx, col) in table.schema().columns().iter().enumerate() {
+        if idx > 0 {
+            out.push(',');
+        }
+        push_escaped(&mut out, &col.name);
+    }
     out.push('\n');
     for row in 0..table.nrows() {
-        let mut cells = Vec::with_capacity(table.columns().len());
-        for column in table.columns() {
-            cells.push(escape_field(&format_cell(column, row)?));
+        for (idx, column) in table.columns().iter().enumerate() {
+            if idx > 0 {
+                out.push(',');
+            }
+            push_cell(&mut out, column, row)?;
         }
-        out.push_str(&cells.join(","));
         out.push('\n');
     }
     Ok(out)
 }
 
-fn format_cell(column: &ColumnData, row: usize) -> AppResult<String> {
+fn push_cell(out: &mut String, column: &ColumnData, row: usize) -> AppResult<()> {
+    use std::fmt::Write;
     match column {
-        ColumnData::Bool(v) => Ok(if v[row] {
-            "true".to_owned()
-        } else {
-            "false".to_owned()
-        }),
-        ColumnData::Int(v) => Ok(v[row].to_string()),
-        ColumnData::Float(v) => Ok(format!("{:?}", v[row])),
-        ColumnData::Text(v) => Ok(v[row].clone()),
-        ColumnData::Date(_) => Err(AppError::InvalidInput(
-            "csv export does not support date columns".to_owned(),
-        )),
+        ColumnData::Bool(v) => out.push_str(if v[row] { "true" } else { "false" }),
+        ColumnData::Int(v) => {
+            let _ = write!(out, "{}", v[row]);
+        }
+        ColumnData::Float(v) => {
+            let _ = write!(out, "{:?}", v[row]);
+        }
+        ColumnData::Text(v) => push_escaped(out, &v[row]),
+        ColumnData::Date(_) => {
+            return Err(AppError::InvalidInput(
+                "csv export does not support date columns".to_owned(),
+            ));
+        }
     }
+    Ok(())
 }
 
-fn escape_field(s: &str) -> String {
-    if s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r') {
-        format!("\"{}\"", s.replace('"', "\"\""))
+fn push_escaped(out: &mut String, s: &str) {
+    if s.contains([',', '"', '\n', '\r']) {
+        out.push('"');
+        for ch in s.chars() {
+            if ch == '"' {
+                out.push('"');
+            }
+            out.push(ch);
+        }
+        out.push('"');
     } else {
-        s.to_owned()
+        out.push_str(s);
     }
 }
 
