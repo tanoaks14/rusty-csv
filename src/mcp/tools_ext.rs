@@ -20,7 +20,11 @@ use crate::pivot::{parse_agg_list, pivot_sheet_multi};
 use crate::storage::xlsx_chart::{XlsxChartKind, XlsxChartSpec, write_sheet_xlsx_chart};
 
 /// Dispatch extended MCP tools; returns `None` if `name` is not handled here.
-pub(crate) fn call_tool_ext(state: &McpState, name: &str, args: &str) -> Option<AppResult<String>> {
+pub(crate) fn call_tool_ext(
+    state: &mut McpState,
+    name: &str,
+    args: &str,
+) -> Option<AppResult<String>> {
     match name {
         "pivot_multi" => Some(tool_pivot_multi(state, args)),
         "np_corr" => Some(tool_np_corr(state, args)),

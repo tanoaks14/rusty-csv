@@ -4,6 +4,7 @@
 
 use crate::domain::address::{col_to_index, index_to_col};
 use crate::domain::formula::{CellRef, Value};
+pub use crate::domain::sheet_rows::UndoOutcome;
 use crate::domain::table::{ColumnData, Table};
 use crate::error::{AppError, AppResult};
 
@@ -28,13 +29,20 @@ pub struct EditOp {
     pub after: CellEntry,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum HistoryOp {
+    Cell(EditOp),
+    InsertRow { row: usize, cells: Vec<CellEntry> },
+    DeleteRow { row: usize, cells: Vec<CellEntry> },
+}
+
 /// Mutable grid of cells backed by column headers and row-major entries.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sheet {
-    headers: Vec<String>,
-    rows: Vec<Vec<CellEntry>>,
-    undo_stack: Vec<EditOp>,
-    redo_stack: Vec<EditOp>,
+    pub(super) headers: Vec<String>,
+    pub(super) rows: Vec<Vec<CellEntry>>,
+    pub(super) undo_stack: Vec<HistoryOp>,
+    pub(super) redo_stack: Vec<HistoryOp>,
 }
 
 impl Sheet {
@@ -124,12 +132,12 @@ impl Sheet {
         self.ensure_capacity(col, row);
         let before = std::mem::replace(&mut self.rows[row][col], entry.clone());
         if before != entry {
-            self.undo_stack.push(EditOp {
+            self.undo_stack.push(HistoryOp::Cell(EditOp {
                 col,
                 row,
                 before,
                 after: entry,
-            });
+            }));
             self.redo_stack.clear();
         }
     }
@@ -151,27 +159,14 @@ impl Sheet {
         Ok(())
     }
 
-    /// Revert the most recent cell edit. Returns `false` when nothing to undo.
+    /// Revert the most recent cell or row edit. Returns `false` when nothing to undo.
     pub fn undo(&mut self) -> bool {
-        let Some(op) = self.undo_stack.pop() else {
-            return false;
-        };
-        if let Some(slot) = self.rows.get_mut(op.row).and_then(|r| r.get_mut(op.col)) {
-            *slot = op.before.clone();
-        }
-        self.redo_stack.push(op);
-        true
+        self.undo_detailed() != UndoOutcome::None
     }
 
-    /// Reapply the most recently undone cell edit. Returns `false` if empty.
+    /// Reapply the most recently undone cell or row edit. Returns `false` if empty.
     pub fn redo(&mut self) -> bool {
-        let Some(op) = self.redo_stack.pop() else {
-            return false;
-        };
-        self.ensure_capacity(op.col, op.row);
-        self.rows[op.row][op.col] = op.after.clone();
-        self.undo_stack.push(op);
-        true
+        self.redo_detailed() != UndoOutcome::None
     }
 
     pub fn can_undo(&self) -> bool {
@@ -243,7 +238,7 @@ impl Sheet {
         )))
     }
 
-    fn ensure_capacity(&mut self, col: usize, row: usize) {
+    pub(super) fn ensure_capacity(&mut self, col: usize, row: usize) {
         if col >= self.headers.len() {
             let new_ncols = col + 1;
             for idx in self.headers.len()..new_ncols {

@@ -131,8 +131,20 @@ fn normal_status_text(app: &TuiApp) -> String {
             }
         })
         .unwrap_or_default();
+    let clip_info = app
+        .meta
+        .extras
+        .view
+        .clipboard
+        .as_ref()
+        .map(|clip| {
+            let rows = clip.entries.len();
+            let cols = clip.entries.first().map_or(0, Vec::len);
+            format!(" | CLIP {rows}x{cols}")
+        })
+        .unwrap_or_default();
     format!(
-        " [NORMAL] {pos} | {}{sel_info} | {} ",
+        " [NORMAL] {pos} | {}{sel_info}{clip_info} | {} ",
         app.active_ref(),
         app.status
     )
@@ -262,5 +274,8 @@ Commands (press :)
   :width <col> <n>  (or [ / ])   |   :multisort <c1> <dir> <c2> <dir>
   :chart <lbl> <val>  Bar chart  |   :goalseek <in> <f> <target>
   :newtab <n> | :sheet <n|i> | :renametab <n> | :deltab  (Alt+1..9)
-  Shift+Arrows Select (live SUM/AVG)  |  Ctrl+C / Ctrl+V Copy/Paste"
+  :insertrow [top|mid|row] | :delrow [pos] | :duprow | :insertpaste [pos]
+  :autofit [col|all] | :sql <SELECT...> | :anomaly/:forecast/:pca/:hist
+  o/O row below/above | D del row | y yank row | P insert-paste | w fit
+  Shift+Arrows Select | Ctrl+C/X/V Copy/Cut/Paste | ↑/↓ cmd history"
 }

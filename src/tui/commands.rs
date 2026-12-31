@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use crate::domain::address::index_to_col;
-use crate::domain::sheet::{CellEntry, Sheet, parse_coords};
+use crate::domain::sheet::{CellEntry, Sheet, UndoOutcome, parse_coords};
 use crate::error::AppResult;
 use crate::formula::{eval_sheet_formula, format_value};
 use crate::ops::{FilterOp, filter_sheet, save_sheet, sort_sheet};
@@ -15,11 +15,13 @@ use crate::tui::state::{Mode, QuitState, TuiApp};
 impl TuiApp {
     pub(crate) fn add_row(&mut self) {
         let row = self.sheet.nrows();
-        self.sheet.set_cell(0, row, CellEntry::Empty);
-        self.meta.dirty = true;
-        self.recompute();
-        self.jump_to(row, self.viewport.cursor_col);
-        self.status = format!("Added row {}", row + 1);
+        let blank = vec![CellEntry::Empty; self.sheet.ncols()];
+        if self.sheet.insert_row(row, blank).is_ok() {
+            self.meta.dirty = true;
+            self.sync_row_inserted(row);
+            self.jump_to(row, self.viewport.cursor_col);
+            self.status = format!("Added row {}", row + 1);
+        }
     }
 
     pub(crate) fn add_col(&mut self, name: Option<&str>) {
@@ -36,20 +38,42 @@ impl TuiApp {
     }
 
     pub(crate) fn do_undo(&mut self) {
-        if self.sheet.undo() {
-            self.recompute();
-            "Undone".clone_into(&mut self.status);
-        } else {
-            "Nothing to undo".clone_into(&mut self.status);
+        match self.sheet.undo_detailed() {
+            UndoOutcome::None => "Nothing to undo".clone_into(&mut self.status),
+            UndoOutcome::Cell(c, r) => {
+                self.recalc_cells(&[(c, r)]);
+                "Undone".clone_into(&mut self.status);
+            }
+            UndoOutcome::RowInserted(r) => {
+                self.sync_row_inserted(r);
+                self.jump_to(r, self.viewport.cursor_col);
+                "Undone row delete".clone_into(&mut self.status);
+            }
+            UndoOutcome::RowDeleted(r) => {
+                self.sync_row_deleted(r);
+                self.jump_to(r, self.viewport.cursor_col);
+                "Undone row insert".clone_into(&mut self.status);
+            }
         }
     }
 
     pub(crate) fn do_redo(&mut self) {
-        if self.sheet.redo() {
-            self.recompute();
-            "Redone".clone_into(&mut self.status);
-        } else {
-            "Nothing to redo".clone_into(&mut self.status);
+        match self.sheet.redo_detailed() {
+            UndoOutcome::None => "Nothing to redo".clone_into(&mut self.status),
+            UndoOutcome::Cell(c, r) => {
+                self.recalc_cells(&[(c, r)]);
+                "Redone".clone_into(&mut self.status);
+            }
+            UndoOutcome::RowInserted(r) => {
+                self.sync_row_inserted(r);
+                self.jump_to(r, self.viewport.cursor_col);
+                "Redone row insert".clone_into(&mut self.status);
+            }
+            UndoOutcome::RowDeleted(r) => {
+                self.sync_row_deleted(r);
+                self.jump_to(r, self.viewport.cursor_col);
+                "Redone row delete".clone_into(&mut self.status);
+            }
         }
     }
 

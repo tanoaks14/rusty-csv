@@ -73,7 +73,7 @@ rusty-csv tui examples/demo.csv
 Key highlights:
 - **Mouse + keyboard:** click cells, double-click to edit, click headers to sort, scroll wheel, bracketed paste
 - **Excel muscle memory:** `Enter`/`F2`/`e`/`i` edit, `=` formula with `Tab` autocomplete (485 functions), `Shift+Arrows` range select with live `SEL n/sum/avg`, `Ctrl+C`/`Ctrl+V` relative formula paste (+ `wl-copy`/`wl-paste`, `xclip`, `pbcopy`/`pbpaste` OS clipboard)
-- **Fast exploration:** `p` instant multi-agg Pivot tab (`Alt+1..9` switches tabs), `Space` toggle quick-filter on active cell value, `f` fill-down to bottom row, `Ctrl+P` / `:` command mode with live `Tab` autocomplete for commands & column names (`:crosstab`, `:svgchart`, `:xlsxchart`)
+- **Fast exploration:** `p` instant multi-agg Pivot tab (`Alt+1..9` switches tabs), `Space` toggle quick-filter on active cell value, `f` fill-down to bottom row, `o`/`O` insert row below/above, `D` delete row, `y` yank row, `P` / `:insertpaste [top|mid|bottom|row]` insert copied rows, `Ctrl+X` cut, `w` / `:autofit [col|all]`, `↑/↓` command/search history, `Ctrl+P` / `:` command mode with live `Tab` autocomplete (`:insertrow`, `:delrow`, `:duprow`, `:sql`, `:anomaly`, `:forecast`, `:pca`, `:hist`, `:crosstab`, `:svgchart`, `:xlsxchart`) and incremental `DepGraph` recalculation
 - **AI & auditing:** `:clean` interactive `y`/`n`/`a`/`q` diff review, `:diagnose`, `:explain`, `:ask <q>`, `:ollama [model] <q>`, `:quality`, `:cf`, `:fmt`, `:freeze`, `:goalseek`, `:recipe`
 
 ### CLI
@@ -110,7 +110,7 @@ rusty-csv hist examples/demo.csv unit_price --bins 10
 
 ### MCP Server (Agent-Driven)
 
-Starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing 26 spreadsheet tools (`sheet_info`, `read_range`, `set_cell`, `eval_formula`, `list_functions`, `fill_down`, `sort_sheet`, `filter_rows`, `pivot_table`, `pivot_multi`, `crosstab`, `np_corr`, `ml_ols`, `ml_kmeans`, `sparkline`, `svg_chart`, `xlsx_chart`, `data_quality`, `ai_clean_suggestions`, `diagnose_cell`, `goal_seek`, `sql_query`, `anomaly_detect`, `ts_forecast`, `ml_pca`, `export_sheet`) with a canonicalized path-traversal guard on `export_sheet`, `svg_chart`, and `xlsx_chart`:
+Starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing 28 spreadsheet tools (`sheet_info`, `read_range`, `set_cell`, `eval_formula`, `list_functions`, `fill_down`, `sort_sheet`, `filter_rows`, `pivot_table`, `pivot_multi`, `crosstab`, `np_corr`, `ml_ols`, `ml_kmeans`, `sparkline`, `svg_chart`, `xlsx_chart`, `data_quality`, `ai_clean_suggestions`, `diagnose_cell`, `goal_seek`, `sql_query`, `anomaly_detect`, `ts_forecast`, `ml_pca`, `insert_row`, `delete_row`, `export_sheet`) with a canonicalized path-traversal guard on `export_sheet`, `svg_chart`, and `xlsx_chart`:
 
 ```json
 {
