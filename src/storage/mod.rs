@@ -27,8 +27,12 @@ pub const MAGIC: &[u8; 4] = b"RCF1";
 /// Legacy RCF v1 format version (still readable).
 pub const VERSION_V1: u16 = 1;
 
-/// Current on-disk format version (v2 adds dictionary-encoded `Text` columns).
-pub const VERSION: u16 = 2;
+/// Legacy RCF v2 format version (dict-encoded text, no column offset table).
+pub const VERSION_V2: u16 = 2;
+
+/// Current on-disk format version (v3 adds a `ncols * u64` column offset table
+/// after zone maps so skip-scan queries seek past variable-width `Text` columns).
+pub const VERSION: u16 = 3;
 
 /// Values per chunk. Zone maps are computed per chunk so later scan slices can
 /// skip chunks whose min/max cannot match a predicate.

@@ -147,7 +147,8 @@ fn worksheet_xml(sheet: &Sheet) -> Vec<u8> {
 
 fn write_cell_xml(out: &mut String, cell_ref: &str, val: &Value, formula: Option<&str>) {
     if let Some(f) = formula {
-        let _ = write!(out, "<c r=\"{cell_ref}\"><f>{}</f>", xml_escape(f));
+        let shifted = crate::formula::shift_formula(f, 0, 1);
+        let _ = write!(out, "<c r=\"{cell_ref}\"><f>{}</f>", xml_escape(&shifted));
         if let Value::Number(n) = val
             && n.is_finite()
         {
@@ -288,7 +289,7 @@ mod tests {
         let text = String::from_utf8_lossy(&bytes);
         assert!(text.contains("xl/worksheets/sheet1.xml"));
         assert!(text.contains("apple &amp; pear"));
-        assert!(text.contains("<f>B1*2</f>"));
+        assert!(text.contains("<f>B2*2</f>"));
         Ok(())
     }
 }

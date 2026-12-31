@@ -84,18 +84,33 @@ impl TuiApp {
     }
 
     pub(crate) fn paste_active(&mut self) {
-        let Some(clip) = self.meta.extras.view.clipboard.clone() else {
-            "Clipboard empty (Ctrl+C first)".clone_into(&mut self.status);
+        if let Some(clip) = self.meta.extras.view.clipboard.clone() {
+            let n = paste_range(
+                &mut self.sheet,
+                &clip,
+                (self.viewport.cursor_col, self.viewport.cursor_row),
+            );
+            self.meta.dirty = true;
+            self.recompute();
+            self.status = format!("Pasted {n} cell(s) at {}", self.active_ref());
             return;
-        };
-        let n = paste_range(
-            &mut self.sheet,
-            &clip,
-            (self.viewport.cursor_col, self.viewport.cursor_row),
-        );
-        self.meta.dirty = true;
-        self.recompute();
-        self.status = format!("Pasted {n} cell(s) at {}", self.active_ref());
+        }
+        if let Some(text) = crate::tui::clipboard::os_paste() {
+            let (c0, r0) = (self.viewport.cursor_col, self.viewport.cursor_row);
+            let mut n = 0_usize;
+            for (dr, line) in text.lines().enumerate() {
+                for (dc, cell) in line.split('\t').enumerate() {
+                    self.sheet
+                        .set_cell(c0 + dc, r0 + dr, Sheet::parse_input(cell));
+                    n += 1;
+                }
+            }
+            self.meta.dirty = true;
+            self.recompute();
+            self.status = format!("Pasted {n} cell(s) from OS clipboard");
+            return;
+        }
+        "Clipboard empty (Ctrl+C first)".clone_into(&mut self.status);
     }
 
     pub(crate) fn resize_active_col(&mut self, delta: isize) {

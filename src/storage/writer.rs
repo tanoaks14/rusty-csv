@@ -77,7 +77,9 @@ pub fn write_table_to<W: Write>(w: &mut W, table: &Table) -> AppResult<()> {
     write_header(w, table)?;
     write_schema(w, table)?;
     write_zone_maps(w, table)?;
-    write_chunks(w, table)?;
+    let encoded_texts = prepare_text_encodings(table);
+    write_col_offsets(w, table, &encoded_texts)?;
+    write_chunks(w, table, &encoded_texts)?;
     Ok(())
 }
 
@@ -115,8 +117,55 @@ fn write_zone_maps<W: Write>(w: &mut W, table: &Table) -> AppResult<()> {
     Ok(())
 }
 
-fn write_chunks<W: Write>(w: &mut W, table: &Table) -> AppResult<()> {
-    for col in table.columns() {
+type DictText<'a> = Option<(Vec<&'a str>, Vec<u32>)>;
+
+fn prepare_text_encodings(table: &Table) -> Vec<DictText<'_>> {
+    table
+        .columns()
+        .iter()
+        .map(|col| match col {
+            ColumnData::Text(values) if values.len() >= 16 => try_dict_encode(values),
+            _ => None,
+        })
+        .collect()
+}
+
+fn write_col_offsets<W: Write>(
+    w: &mut W,
+    table: &Table,
+    encoded: &[DictText<'_>],
+) -> AppResult<()> {
+    let mut offset = 0_u64;
+    for (col, dict_opt) in table.columns().iter().zip(encoded.iter()) {
+        w.write_all(&offset.to_le_bytes())?;
+        let col_len = match col {
+            ColumnData::Bool(v) => v.len() as u64,
+            ColumnData::Int(v) => (v.len() as u64) * 8,
+            ColumnData::Float(v) => (v.len() as u64) * 8,
+            ColumnData::Date(v) => (v.len() as u64) * 4,
+            ColumnData::Text(v) => {
+                if let Some((dict, indices)) = dict_opt {
+                    let mut n = 1_u64 + 4_u64 + (indices.len() as u64) * 4;
+                    for s in dict {
+                        n += 4 + s.len() as u64;
+                    }
+                    n
+                } else {
+                    let mut n = 1_u64;
+                    for s in v {
+                        n += 4 + s.len() as u64;
+                    }
+                    n
+                }
+            }
+        };
+        offset += col_len;
+    }
+    Ok(())
+}
+
+fn write_chunks<W: Write>(w: &mut W, table: &Table, encoded: &[DictText<'_>]) -> AppResult<()> {
+    for (col, dict_opt) in table.columns().iter().zip(encoded.iter()) {
         match col {
             ColumnData::Bool(values) => {
                 for &flag in values {
@@ -138,21 +187,23 @@ fn write_chunks<W: Write>(w: &mut W, table: &Table) -> AppResult<()> {
                     w.write_all(&value.to_le_bytes())?;
                 }
             }
-            ColumnData::Text(values) => write_text_column(w, values)?,
+            ColumnData::Text(values) => write_text_column(w, values, dict_opt.as_ref())?,
         }
     }
     Ok(())
 }
 
-fn write_text_column<W: Write>(w: &mut W, values: &[String]) -> AppResult<()> {
-    if values.len() >= 16
-        && let Some((dict, indices)) = try_dict_encode(values)
-    {
+fn write_text_column<W: Write>(
+    w: &mut W,
+    values: &[String],
+    dict_opt: Option<&(Vec<&str>, Vec<u32>)>,
+) -> AppResult<()> {
+    if let Some((dict, indices)) = dict_opt {
         w.write_all(&[1u8])?;
         let dlen = u32::try_from(dict.len())
             .map_err(|_| AppError::Storage("dictionary exceeds u32".to_owned()))?;
         w.write_all(&dlen.to_le_bytes())?;
-        for s in &dict {
+        for s in dict {
             let len = u32::try_from(s.len())
                 .map_err(|_| AppError::Storage("text value exceeds u32".to_owned()))?;
             w.write_all(&len.to_le_bytes())?;

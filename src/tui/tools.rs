@@ -38,6 +38,20 @@ impl TuiApp {
             "clean" => self.tool_clean(),
             "explain" => self.tool_explain(),
             "ask" => self.tool_ask(args),
+            "ollama" => {
+                let (m, q) = match args {
+                    [] => {
+                        "Usage: :ollama [model] <question>".clone_into(&mut self.status);
+                        return;
+                    }
+                    [only] => ("llama3.2", (*only).to_owned()),
+                    [model, rest @ ..] => (*model, rest.join(" ")),
+                };
+                match crate::ai::ollama::ask_with_headers(m, &q, self.sheet.headers()) {
+                    Ok(ans) => self.show_modal(&format!("Ollama ({m})"), ans),
+                    Err(err) => self.status = format!("Ollama error: {err}"),
+                }
+            }
             "cf" => self.tool_cf(args),
             "recipe" => self.tool_save_recipe(args),
             other => self.status = format!("Unknown command ':{other}' (type :help)"),

@@ -12,7 +12,7 @@ use crate::domain::table::{ColumnData, Table};
 use crate::domain::zone::{ZoneMap, chunk_ranges};
 use crate::error::{AppError, AppResult};
 use crate::storage::codec;
-use crate::storage::{CHUNK_SIZE, MAGIC, MAX_COLUMNS, VERSION, VERSION_V1};
+use crate::storage::{CHUNK_SIZE, MAGIC, MAX_COLUMNS, VERSION, VERSION_V1, VERSION_V2};
 
 /// Read an entire RCF file back into a [`Table`] using buffered streaming.
 pub fn read_table(path: impl AsRef<Path>) -> AppResult<Table> {
@@ -22,6 +22,7 @@ pub fn read_table(path: impl AsRef<Path>) -> AppResult<Table> {
     let schema = parse_schema(&mut reader, codec::to_usize(ncols)?)?;
     let ranges = chunk_ranges(nrows, CHUNK_SIZE);
     let _ = parse_zone_maps(&mut reader, codec::to_usize(ncols)?, &ranges)?;
+    let _ = parse_col_offsets(&mut reader, codec::to_usize(ncols)?, version)?;
     let columns = parse_chunks(&mut reader, &schema, nrows, version)?;
     Table::new(schema, columns)
 }
@@ -37,18 +38,13 @@ pub fn read_zone_maps(path: impl AsRef<Path>) -> AppResult<Vec<Vec<ZoneMap>>> {
     parse_zone_maps(&mut reader, codec::to_usize(ncols)?, &ranges)
 }
 
-pub(crate) fn parse_header<R: Read>(r: &mut R) -> AppResult<(u32, usize)> {
-    let (_, ncols, nrows) = parse_header_version(r)?;
-    Ok((ncols, nrows))
-}
-
 pub(crate) fn parse_header_version<R: Read>(r: &mut R) -> AppResult<(u16, u32, usize)> {
     let magic = codec::read_array::<4, _>(r)?;
     if &magic != MAGIC {
         return Err(AppError::Storage("bad magic: not an RCF file".to_owned()));
     }
     let version = codec::read_u16(r)?;
-    if version != VERSION && version != VERSION_V1 {
+    if !matches!(version, VERSION_V1 | VERSION_V2 | VERSION) {
         return Err(AppError::Storage(format!(
             "unsupported RCF version {version}"
         )));
@@ -166,8 +162,28 @@ fn read_dates<R: Read>(r: &mut R, n: usize) -> AppResult<Vec<i32>> {
     Ok(values)
 }
 
+pub(crate) fn parse_col_offsets<R: Read>(
+    r: &mut R,
+    ncols: usize,
+    version: u16,
+) -> AppResult<Option<Vec<u64>>> {
+    if version < VERSION {
+        return Ok(None);
+    }
+    let bytes = ncols
+        .checked_mul(8)
+        .ok_or_else(|| AppError::Storage("col offset table overflow".to_owned()))?;
+    let mut raw = vec![0u8; bytes];
+    r.read_exact(&mut raw)?;
+    let mut out = Vec::with_capacity(ncols);
+    for chunk in raw.as_chunks::<8>().0 {
+        out.push(u64::from_le_bytes(*chunk));
+    }
+    Ok(Some(out))
+}
+
 fn read_texts<R: Read>(r: &mut R, n: usize, version: u16) -> AppResult<Vec<String>> {
-    let enc = if version >= VERSION {
+    let enc = if version >= VERSION_V2 {
         codec::read_u8(r)?
     } else {
         0

@@ -26,7 +26,9 @@ use crate::domain::zone::chunk_ranges;
 use crate::error::{AppError, AppResult};
 use crate::storage::CHUNK_SIZE;
 use crate::storage::codec;
-use crate::storage::reader::{parse_header, parse_schema, parse_zone_maps};
+use crate::storage::reader::{
+    parse_col_offsets, parse_header_version, parse_schema, parse_zone_maps,
+};
 
 /// The chunk-scan plan for one integer column: every chunk's row range and byte
 /// offset, plus the chunk indices that survive zone-map pruning for `pred`.
@@ -46,7 +48,7 @@ fn int_chunk_plan<R: Read + Seek>(
     col: usize,
     pred: &Predicate,
 ) -> AppResult<Option<IntChunkPlan>> {
-    let (ncols, nrows) = parse_header(r)?;
+    let (version, ncols, nrows) = parse_header_version(r)?;
     let ncols = codec::to_usize(ncols)?;
     let schema = parse_schema(r, ncols)?;
     if col >= ncols {
@@ -59,12 +61,17 @@ fn int_chunk_plan<R: Read + Seek>(
     }
     let ranges = chunk_ranges(nrows, CHUNK_SIZE);
     let zones = parse_zone_maps(r, ncols, &ranges)?;
+    let col_offsets = parse_col_offsets(r, ncols, version)?;
     let matching = prune_chunks(&zones[col], pred);
 
-    // Byte offset of this column's first chunk: the chunk-section start (where
-    // the cursor sits after the zone maps) plus the bytes of every fixed-width
-    // column that precedes it.
-    let col_start = r.stream_position()? + prefix_bytes(&schema, col, nrows)?;
+    // Byte offset of this column's first chunk: use the v3 column offset table
+    // when present (supports skipping past Text columns), else v1/v2 fixed-width math.
+    let col_rel = if let Some(offsets) = col_offsets {
+        offsets[col]
+    } else {
+        prefix_bytes(&schema, col, nrows)?
+    };
+    let col_start = r.stream_position()? + col_rel;
     let mut chunk_offsets = Vec::with_capacity(ranges.len());
     let mut offset = col_start;
     for &(_, len) in &ranges {
@@ -318,7 +325,7 @@ mod tests {
     }
 
     #[test]
-    fn text_prefix_is_rejected() -> AppResult<()> {
+    fn skips_text_prefix_in_rcf_v3() -> AppResult<()> {
         let schema = Schema::new(vec![
             ColumnDef {
                 name: "t".into(),
@@ -332,11 +339,11 @@ mod tests {
         let table = Table::new(
             schema,
             vec![
-                ColumnData::Text(vec!["x".into(), "y".into()]),
+                ColumnData::Text(vec!["alpha".into(), "beta".into()]),
                 ColumnData::Int(vec![1, 2]),
             ],
         )?;
-        assert!(query(&table, 1, &Predicate::Eq(2)).is_err());
+        assert_eq!(query(&table, 1, &Predicate::Eq(2))?, vec![1]);
         Ok(())
     }
 
