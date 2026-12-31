@@ -1,4 +1,4 @@
-//! Exhaustive integration matrix covering all 360 built-in Excel functions,
+//! Exhaustive integration matrix covering all 405 built-in Excel functions,
 //! nested combinations, error propagation, dynamic arrays, structured refs, and cross-sheet refs.
 
 use rusty_csv::domain::formula::{FormulaError, Value};
@@ -404,6 +404,52 @@ const SAMPLES: &[(&str, &str)] = &[
     ("VARPA", "=VARPA(1,2,TRUE)"),
     ("YIELDMAT", "=YIELDMAT(150,465,100,0.08,99)"),
     ("Z.TEST", "=Z.TEST(B1:B4,20)"),
+    // Wave 9 parity additions (+45 functions: Excel 365, inverse dists, tests, complex trig/log, math).
+    ("BETA.INV", "=BETA.INV(0.5,2,2)"),
+    ("BINOM.INV", "=BINOM.INV(10,0.5,0.5)"),
+    ("BITLSHIFT", "=BITLSHIFT(4,2)"),
+    ("BITRSHIFT", "=BITRSHIFT(16,2)"),
+    ("BYCOL", "=SUM(BYCOL(B1:B4,LAMBDA(x,x+1)))"),
+    ("CEILING.PRECISE", "=CEILING.PRECISE(2.3,1)"),
+    ("CHISQ.TEST", "=CHISQ.TEST(B1:B4,C1:C4)"),
+    ("COMBINA", "=COMBINA(4,3)"),
+    ("CONCATENATE", "=CONCATENATE(\"a\",\"b\")"),
+    ("CONFIDENCE.T", "=CONFIDENCE.T(0.05,10,16)"),
+    ("COUPDAYS", "=COUPDAYS(100,465,2)"),
+    ("COUPNUM", "=COUPNUM(100,465,2)"),
+    ("COVAR", "=COVAR(B1:B4,C1:C4)"),
+    ("CRITBINOM", "=CRITBINOM(10,0.5,0.5)"),
+    ("EXPAND", "=SUM(EXPAND(B1:B2,4,1,1))"),
+    ("F.INV", "=F.INV(0.5,3,4)"),
+    ("F.INV.RT", "=F.INV.RT(0.05,3,4)"),
+    ("F.TEST", "=F.TEST(B1:B4,C1:C4)"),
+    ("FALSE", "=FALSE()"),
+    ("FLOOR.MATH", "=FLOOR.MATH(-3.2,1)"),
+    ("FLOOR.PRECISE", "=FLOOR.PRECISE(-3.2,1)"),
+    ("FREQUENCY", "=INDEX(FREQUENCY(B1:B4,C1:C2),1)"),
+    ("GAMMALN.PRECISE", "=GAMMALN.PRECISE(5)"),
+    ("IMCOS", "=IMCOS(\"0\")"),
+    ("IMCOSH", "=IMCOSH(\"0\")"),
+    ("IMLOG10", "=IMLOG10(\"100\")"),
+    ("IMLOG2", "=IMLOG2(\"8\")"),
+    ("IMSIN", "=IMSIN(\"0\")"),
+    ("IMSINH", "=IMSINH(\"0\")"),
+    ("IMTAN", "=IMTAN(\"0\")"),
+    ("ISO.CEILING", "=ISO.CEILING(2.3,1)"),
+    ("LOOKUP", "=LOOKUP(12,C1:C4,B1:B4)"),
+    ("MAKEARRAY", "=SUM(MAKEARRAY(2,2,LAMBDA(r,c,r+c)))"),
+    ("PEARSON", "=PEARSON(B1:B4,C1:C4)"),
+    ("PERMUTATIONA", "=PERMUTATIONA(3,2)"),
+    ("PRICEDISC", "=PRICEDISC(100,200,0.05,100)"),
+    ("PROB", "=PROB(1,1,1)"),
+    ("RAND", "=RAND()"),
+    ("RANDBETWEEN", "=RANDBETWEEN(1,10)"),
+    ("SORTBY", "=INDEX(SORTBY(A1:A4,C1:C4,-1),1)"),
+    ("TREND", "=TREND(B1:B4,C1:C4,10)"),
+    ("TRUE", "=TRUE()"),
+    ("WRAPCOLS", "=SUM(WRAPCOLS(B1:B3,2,0))"),
+    ("WRAPROWS", "=SUM(WRAPROWS(B1:B3,2,0))"),
+    ("YIELDDISC", "=YIELDDISC(100,200,98,100)"),
 ];
 
 #[test]
@@ -695,6 +741,66 @@ fn wave8_fin_and_inverse_dists() -> AppResult<()> {
     assert_eq!(
         evaluate("ROUND(GAMMA.DIST(GAMMA.INV(0.6,2,1),2,1,TRUE),4)")?,
         Value::Number(0.6)
+    );
+    Ok(())
+}
+
+#[test]
+fn wave9_math_and_complex() -> AppResult<()> {
+    assert_eq!(evaluate("TRUE()")?, Value::Bool(true));
+    assert_eq!(evaluate("FALSE()")?, Value::Bool(false));
+    assert_eq!(evaluate("BITLSHIFT(4,2)")?, Value::Number(16.0));
+    assert_eq!(evaluate("BITRSHIFT(16,2)")?, Value::Number(4.0));
+    assert_eq!(evaluate("FLOOR.MATH(-3.2,1)")?, Value::Number(-4.0));
+    assert_eq!(evaluate("COMBINA(4,3)")?, Value::Number(20.0));
+    assert_eq!(evaluate("PERMUTATIONA(3,2)")?, Value::Number(9.0));
+    assert_eq!(evaluate("IMCOS(\"0\")")?, Value::Text("1".to_owned()));
+    assert_eq!(evaluate("IMLOG10(\"100\")")?, Value::Text("2".to_owned()));
+    assert_eq!(evaluate("IMLOG2(\"8\")")?, Value::Text("3".to_owned()));
+    assert_eq!(evaluate("RANDBETWEEN(5,5)")?, Value::Number(5.0));
+    assert_eq!(evaluate("COUPNUM(100,465,2)")?, Value::Number(2.0));
+    assert_eq!(
+        evaluate("ROUND(PRICEDISC(100,465,0.1,100),4)")?,
+        Value::Number(90.0)
+    );
+    Ok(())
+}
+
+#[test]
+fn wave9_stat_and_365() -> AppResult<()> {
+    let sheet = sample_sheet()?;
+    assert_eq!(evaluate("BINOM.INV(10,0.5,0.5)")?, Value::Number(5.0));
+    assert_eq!(
+        evaluate("ROUND(BETA.DIST(BETA.INV(0.6,2,3),2,3,TRUE),4)")?,
+        Value::Number(0.6)
+    );
+    assert_eq!(
+        evaluate("ROUND(F.DIST(F.INV(0.7,3,4),3,4,TRUE),4)")?,
+        Value::Number(0.7)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=INDEX(FREQUENCY(B1:B4,C1:C2),1)")?,
+        Value::Number(0.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=INDEX(FREQUENCY(B1:B4,C1:C2),2)")?,
+        Value::Number(1.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=ROUND(TREND(C1:C4,C1:C4,12),4)")?,
+        Value::Number(12.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=LOOKUP(12,C1:C4,B1:B4)")?,
+        Value::Number(20.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=INDEX(SORTBY(A1:A4,C1:C4,-1),1)")?,
+        Value::Text("East".to_owned())
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=SUM(MAKEARRAY(2,2,LAMBDA(r,c,r+c)))")?,
+        Value::Number(12.0)
     );
     Ok(())
 }

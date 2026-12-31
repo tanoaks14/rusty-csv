@@ -4,7 +4,7 @@ A fast, safe-Rust columnar spreadsheet engine, formula evaluator, interactive te
 
 - **Safe Rust (`unsafe_code = "forbid"`)** with strict Clippy pedantic lints (`unwrap_used`/`expect_used`/`panic` denied)
 - **Minimal dependencies** (`ratatui`, `crossterm`, and pure-Rust `miniz_oxide` only in default builds; optional `--features gpu` adds `wgpu` + `pollster`)
-- **360 Excel-compatible worksheet functions (~75.0% of Excel)** (Wave 1: 36/36 = 100%, Wave 2–8 incl. database `DSUM`/`DAVERAGE`/`DCOUNT`/`DGET`, bonds & T-bills `DB`/`DISC`/`INTRATE`/`TBILL*`/`PRICEMAT`/`YIELDMAT`/`ACCRINTM`, inverse dists & hypothesis tests `CHISQ.INV`/`T.INV`/`GAMMA.INV`/`Z.TEST`/`T.TEST`/`MODE.MULT`, `ADDRESS`/`ROW`/`COLUMN`/`ROWS`/`COLUMNS`, all 12 base conversions, all 14 complex `IM*` fns, trig/hyperbolic/`ERF`, `BINOM`/`POISSON`/`CHISQ`/`T`/`F`/`BETA`/`GAMMA`, `XNPV`/`MIRR`/`IPMT`/`PPMT`/`CUMIPMT`/`CUMPRINC`, `AVERAGEIFS`/`MAXIFS`/`MINIFS`, `HLOOKUP`/`XMATCH`, `SEQUENCE`/`TAKE`/`DROP`/`VSTACK`/`HSTACK`, `LET`/`LAMBDA`/`MAP`/`REDUCE`/`SCAN`/`BYROW`, structured **`Table[Col]` / `[@Col]`** refs, `Sheet2!A1`, `$A$1` — all 360 verified in [formula_matrix.rs](tests/formula_matrix.rs)) — see [docs/FUNCTION_PARITY.md](docs/FUNCTION_PARITY.md)
+- **405 Excel-compatible worksheet functions (~84.4% of Excel)** (Wave 1: 36/36 = 100%, Wave 2–9 incl. Excel 365 `BYCOL`/`MAKEARRAY`/`SORTBY`/`EXPAND`/`WRAPROWS`/`WRAPCOLS`, `LOOKUP`, `FREQUENCY`, `TREND`, `CHISQ.TEST`/`F.TEST`/`PROB`, `BETA.INV`/`F.INV`/`BINOM.INV`/`CONFIDENCE.T`, full complex trig/log, `BITLSHIFT`/`BITRSHIFT`, `FLOOR`/`CEILING.PRECISE`, `COMBINA`/`PERMUTATIONA`, `PRICEDISC`/`YIELDDISC`/`COUPNUM`/`COUPDAYS`, `RAND`/`RANDBETWEEN`, database `DSUM`..`DGET`, bonds & T-bills, all 12 base conversions, `LET`/`LAMBDA`/`MAP`/`REDUCE`/`SCAN`/`BYROW`, structured **`Table[Col]` / `[@Col]`** refs, `Sheet2!A1`, `$A$1` — all 405 verified in [formula_matrix.rs](tests/formula_matrix.rs)) — see [docs/FUNCTION_PARITY.md](docs/FUNCTION_PARITY.md)
 - **Built-in NumPy I/O (`.npy`/`.npz`), classical ML (`ols`, `ridge`, `logistic`, `kmeans`), 2D cross-tab pivots, hash joins, SVG bar/line/pie/scatter+trendline charts, styled `.xlsx` export, and optional `--features gpu` Vulkan/WGSL compute**
 
 ## Benchmarks
@@ -72,7 +72,7 @@ rusty-csv tui examples/demo.csv
 
 Key highlights:
 - **Mouse + keyboard:** click cells, double-click to edit, click headers to sort, scroll wheel, bracketed paste
-- **Excel muscle memory:** `Enter`/`F2`/`e`/`i` edit, `=` formula with `Tab` autocomplete (360 functions), `Shift+Arrows` range select with live `SEL n/sum/avg`, `Ctrl+C`/`Ctrl+V` relative formula paste (+ `wl-copy`/`wl-paste`, `xclip`, `pbcopy`/`pbpaste` OS clipboard)
+- **Excel muscle memory:** `Enter`/`F2`/`e`/`i` edit, `=` formula with `Tab` autocomplete (405 functions), `Shift+Arrows` range select with live `SEL n/sum/avg`, `Ctrl+C`/`Ctrl+V` relative formula paste (+ `wl-copy`/`wl-paste`, `xclip`, `pbcopy`/`pbpaste` OS clipboard)
 - **Fast exploration:** `p` instant multi-agg Pivot tab (`Alt+1..9` switches tabs), `Space` toggle quick-filter on active cell value, `f` fill-down to bottom row, `Ctrl+P` / `:` command mode with live `Tab` autocomplete for commands & column names (`:crosstab`, `:svgchart`, `:xlsxchart`)
 - **AI & auditing:** `:clean` interactive `y`/`n`/`a`/`q` diff review, `:diagnose`, `:explain`, `:ask <q>`, `:ollama [model] <q>`, `:quality`, `:cf`, `:fmt`, `:freeze`, `:goalseek`, `:recipe`
 
@@ -121,7 +121,7 @@ Starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing 15 spreadsheet t
 ## Current Limitations
 
 - **`.xlsx` fidelity:** exports bold shaded headers, thin borders, frozen header row, auto-sized column widths, row-shifted formulas (`xl/styles.xml`), and native OOXML `DrawingML` embedded `col`/`bar`/`line`/`pie` charts via `xlsxchart`; reads stored (method 0) & DEFLATE (method 8) multi-sheet workbooks. Does not preserve arbitrary Excel themes or pivot caches.
-- **Function coverage:** 360 of ~480 Excel functions (~75.0%; specialized cube/web/RTD/legacy functions not yet implemented).
+- **Function coverage:** 405 of ~480 Excel functions (~84.4%; specialized cube/web/RTD/legacy functions not yet implemented).
 - **UI / collaboration:** TUI + CLI + MCP only (no web/desktop GUI, VBA macros, or real-time multi-user co-editing).
 
 ## Development
