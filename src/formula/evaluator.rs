@@ -76,6 +76,12 @@ fn eval_call(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Value {
     if let Some(value) = crate::formula::wave4_compat::try_eval(name, args, resolver) {
         return value;
     }
+    if let Some(value) = crate::formula::wave5_cond::try_eval(name, args, resolver) {
+        return value;
+    }
+    if let Some(value) = crate::formula::wave5_arrays::try_eval(name, args, resolver) {
+        return value;
+    }
     if let Some(value) = wave1::try_eval(name, args, resolver) {
         return value;
     }
