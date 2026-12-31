@@ -37,6 +37,8 @@ mod wave3_text_date;
 mod wave4_compat;
 mod wave5_arrays;
 mod wave5_cond;
+mod wave5_dist;
+mod wave5_stats;
 
 use crate::domain::formula::Value;
 use crate::error::AppResult;
