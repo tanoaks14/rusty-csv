@@ -8,8 +8,8 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave | Implemented | Target | Coverage |
 |------|-------------|--------|----------|
 | **Wave 1 (core)** | 36 | 36 | **100%** |
-| **Wave 2–7 (incl. LAMBDA/365/stats/dists/fin/eng/complex)** | 284 | — | — |
-| **Total implemented** | **320** | ~480 Excel total | **~66.7%** |
+| **Wave 2–8 (incl. LAMBDA/365/DB/bond/dists/complex/eng)** | 324 | — | — |
+| **Total implemented** | **360** | ~480 Excel total | **~75.0%** |
 
 > Wave 1 is complete (100%), plus Wave 2 and Wave 3 math, trig, hyperbolic,
 > combinatorics, bitwise, stats, text, date/time, financial (`IRR`, `NPER`,
@@ -90,6 +90,10 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave 7 Base Conversion | `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX` | `formula::wave7_base` |
 | Wave 7 Complex Numbers | `COMPLEX`, `IMREAL`, `IMAGINARY`, `IMABS`, `IMARGUMENT`, `IMCONJUGATE`, `IMSUM`, `IMSUB`, `IMPRODUCT`, `IMDIV`, `IMEXP`, `IMLN`, `IMSQRT`, `IMPOWER` | `formula::wave7_complex` |
 | Wave 7 Trig, ERF, Intl Dates | `CSC`, `SEC`, `COT`, `ACOT`, `ACOTH`, `CSCH`, `SECH`, `COTH`, `ASINH`, `ACOSH`, `ATANH`, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `SQRTPI`, `DECIMAL`, `SERIESSUM`, `YEARFRAC`, `DAYS360`, `WORKDAY.INTL`, `NETWORKDAYS.INTL` | `formula::wave7_math` |
+| Wave 8 Database (`D*`) | `DSUM`, `DAVERAGE`, `DCOUNT`, `DCOUNTA`, `DMIN`, `DMAX`, `DPRODUCT`, `DGET` | `formula::wave8_db` |
+| Wave 8 Bonds, T-Bills, Depr | `DB`, `ISPMT`, `DISC`, `INTRATE`, `RECEIVED`, `TBILLPRICE`, `TBILLYIELD`, `TBILLEQ`, `PRICEMAT`, `YIELDMAT`, `ACCRINTM` | `formula::wave8_fin` |
+| Wave 8 Inverse Dists & Tests | `PHI`, `GAUSS`, `SKEW.P`, `STDEVA`, `STDEVPA`, `VARA`, `VARPA`, `MODE.MULT`, `PERCENTRANK.EXC`, `Z.TEST`, `T.TEST`, `CHISQ.INV`, `CHISQ.INV.RT`, `T.INV`, `T.INV.2T`, `GAMMA.INV` | `formula::wave8_stat2` |
+| Wave 8 Reference Metadata | `ADDRESS`, `ROW`, `COLUMN`, `ROWS`, `COLUMNS` | `formula::wave8_util` |
 
 ## Upcoming Waves
 

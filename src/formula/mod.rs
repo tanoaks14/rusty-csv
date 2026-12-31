@@ -53,6 +53,7 @@ mod wave7_math;
 mod wave8_db;
 mod wave8_fin;
 mod wave8_stat2;
+mod wave8_util;
 
 use crate::domain::formula::Value;
 use crate::error::AppResult;
