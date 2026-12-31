@@ -74,7 +74,7 @@ fn eval_chisq_rt(args: &[Value]) -> Value {
     Value::Number((1.0 - gammainc_p(df / 2.0, x / 2.0)).clamp(0.0, 1.0))
 }
 
-fn t_cdf(x: f64, df: f64) -> f64 {
+pub(crate) fn t_cdf(x: f64, df: f64) -> f64 {
     let z = df / (df + x * x);
     let ib = 0.5 * betai(z, df / 2.0, 0.5);
     if x >= 0.0 { 1.0 - ib } else { ib }
@@ -197,7 +197,7 @@ fn ln_beta(a: f64, b: f64) -> f64 {
 }
 
 /// Regularized lower incomplete gamma `P(a, x)`.
-fn gammainc_p(a: f64, x: f64) -> f64 {
+pub(crate) fn gammainc_p(a: f64, x: f64) -> f64 {
     if x <= 0.0 {
         return 0.0;
     }
