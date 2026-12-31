@@ -29,7 +29,7 @@ pub(crate) fn call_tool_ext(state: &McpState, name: &str, args: &str) -> Option<
         "sparkline" => Some(tool_sparkline(state, args)),
         "svg_chart" => Some(tool_svg_chart(state, args)),
         "xlsx_chart" => Some(tool_xlsx_chart(state, args)),
-        _ => None,
+        other => crate::mcp::tools_v4::call_tool_v4(state, other, args),
     }
 }
 

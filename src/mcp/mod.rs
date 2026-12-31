@@ -10,6 +10,7 @@
 mod json;
 mod tools;
 mod tools_ext;
+mod tools_v4;
 
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -292,5 +293,35 @@ mod tests {
             r#"{"kind":"bar","cat_col":"region","val_col":"qty","path":"../escape.xlsx"}"#,
         );
         assert!(bad.contains("\"isError\":true"));
+    }
+
+    #[test]
+    fn mcp_v4_sql_anomaly_forecast_and_pca() -> AppResult<()> {
+        let mut sheet = Sheet::new(vec!["region".into(), "qty".into(), "price".into()], vec![]);
+        for (i, (r, q, p)) in [
+            ("North", "10", "20"),
+            ("North", "11", "22"),
+            ("South", "12", "24"),
+            ("South", "13", "26"),
+            ("East", "100", "200"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            sheet.set_input(&format!("A{}", i + 1), r)?;
+            sheet.set_input(&format!("B{}", i + 1), q)?;
+            sheet.set_input(&format!("C{}", i + 1), p)?;
+        }
+        let mut st = McpState::new(sheet);
+        let sql = call_mcp(
+            &mut st,
+            "sql_query",
+            r#"{"query":"SELECT region, SUM(qty) AS t FROM s GROUP BY region ORDER BY t DESC"}"#,
+        );
+        assert!(sql.contains("East"));
+        assert!(call_mcp(&mut st, "anomaly_detect", r#"{"column":"qty"}"#).contains("row=5"));
+        assert!(call_mcp(&mut st, "ts_forecast", r#"{"column":"qty","steps":2}"#).contains("t+1"));
+        assert!(call_mcp(&mut st, "ml_pca", r#"{"feature_cols":"qty,price"}"#).contains("PC1:"));
+        Ok(())
     }
 }

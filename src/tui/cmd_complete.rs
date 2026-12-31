@@ -88,6 +88,11 @@ const COMMANDS: &[(&str, &str, &[Slot])] = &[
     ("renametab", ":renametab <name>", &[]),
     ("deltab", ":deltab", &[]),
     ("recipe", ":recipe [path]", &[]),
+    ("sql", ":sql <SELECT ...>", &[]),
+    ("anomaly", ":anomaly <col> [threshold]", &[Slot::Col]),
+    ("forecast", ":forecast <col> [steps]", &[Slot::Col]),
+    ("pca", ":pca <c1,c2,...> [k]", &[Slot::Col]),
+    ("hist", ":hist <col> [bins]", &[Slot::Col]),
     ("help", ":help", &[]),
 ];
 

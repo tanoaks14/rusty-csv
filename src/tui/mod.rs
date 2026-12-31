@@ -16,6 +16,7 @@ mod tabs;
 mod tools;
 mod tools_ai;
 mod tools_v3;
+mod tools_v4;
 mod types;
 
 use std::io;

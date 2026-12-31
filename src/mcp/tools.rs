@@ -1,4 +1,4 @@
-//! MCP tool registry and execution handlers (22 agent-ready spreadsheet tools).
+//! MCP tool registry and execution handlers (26 agent-ready spreadsheet tools).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -21,7 +21,7 @@ use crate::quality::{format_profile, profile_sheet};
 use crate::recipe::fill_down;
 use crate::solver::goal_seek;
 
-/// Static JSON list of all 22 MCP tool descriptors returned by `tools/list`.
+/// Static JSON list of all 26 MCP tool descriptors returned by `tools/list`.
 pub(crate) fn tools_list_json() -> &'static str {
     r#"{"tools":[
 {"name":"sheet_info","description":"Return sheet dimensions, headers, types, and numeric summary stats.","inputSchema":{"type":"object","properties":{}}},
@@ -45,6 +45,10 @@ pub(crate) fn tools_list_json() -> &'static str {
 {"name":"ai_clean_suggestions","description":"Propose non-destructive cleaning and anomaly diffs (never auto-applied).","inputSchema":{"type":"object","properties":{}}},
 {"name":"diagnose_cell","description":"Explain a cell formula, list precedents, and diagnose errors.","inputSchema":{"type":"object","properties":{"cell":{"type":"string"}},"required":["cell"]}},
 {"name":"goal_seek","description":"Back-solve input_cell so formula_cell equals target.","inputSchema":{"type":"object","properties":{"input_cell":{"type":"string"},"formula_cell":{"type":"string"},"target":{"type":"number"}},"required":["input_cell","formula_cell","target"]}},
+{"name":"sql_query","description":"Run a SQL query (SELECT/WHERE/GROUP BY/ORDER BY/LIMIT) directly over the sheet.","inputSchema":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}},
+{"name":"anomaly_detect","description":"Detect numeric anomalies using modified z-score (MAD).","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"threshold":{"type":"number"},"top":{"type":"integer"}},"required":["column"]}},
+{"name":"ts_forecast","description":"Forecast future values with Holt linear double exponential smoothing.","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"steps":{"type":"integer"},"alpha":{"type":"number"},"beta":{"type":"number"}},"required":["column"]}},
+{"name":"ml_pca","description":"Run standardized PCA dimensionality reduction and report explained variance.","inputSchema":{"type":"object","properties":{"feature_cols":{"type":"string"},"components":{"type":"integer"}},"required":["feature_cols"]}},
 {"name":"export_sheet","description":"Save evaluated sheet as .csv, .rcf, .xlsx, .json, .tsv, or .html.","inputSchema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}
 ]}"#
 }
