@@ -61,8 +61,11 @@ pub struct ColumnSummary {
     pub max: Option<f64>,
 }
 
-/// Load a CSV or RCF file into a typed columnar [`Table`].
+/// Load a CSV, RCF, or Parquet file into a typed columnar [`Table`].
 pub fn load_table(path: &Path) -> AppResult<Table> {
+    if is_ext(path, "parquet") {
+        return crate::storage::parquet_read::read_parquet(path);
+    }
     if is_rcf(path) {
         reader::read_table(path)
     } else {
