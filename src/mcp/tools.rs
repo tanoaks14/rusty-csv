@@ -1,4 +1,4 @@
-//! MCP tool registry and execution handlers (13 agent-ready spreadsheet tools).
+//! MCP tool registry and execution handlers (15 agent-ready spreadsheet tools).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -12,22 +12,28 @@ use crate::formula::{eval_sheet_all, eval_sheet_formula, format_value};
 use crate::grid::{GridView, render_grid};
 use crate::mcp::McpState;
 use crate::mcp::json::{extract_raw, extract_str};
-use crate::ops::{FilterOp, filter_sheet, format_summary, save_sheet, sort_sheet, summarize_sheet};
+use crate::ops::{
+    FilterOp, filter_sheet, format_summary, save_sheet, sheet_to_table, sort_sheet, summarize_sheet,
+};
+use crate::pivot::PivotAgg;
+use crate::pivot_crosstab::pivot_crosstab_table;
 use crate::quality::{format_profile, profile_sheet};
 use crate::recipe::fill_down;
 use crate::solver::goal_seek;
 
-/// Static JSON list of all 13 MCP tool descriptors returned by `tools/list`.
+/// Static JSON list of all 15 MCP tool descriptors returned by `tools/list`.
 pub(crate) fn tools_list_json() -> &'static str {
     r#"{"tools":[
 {"name":"sheet_info","description":"Return sheet dimensions, headers, types, and numeric summary stats.","inputSchema":{"type":"object","properties":{}}},
 {"name":"read_range","description":"Read a viewport window of evaluated rows as an aligned grid.","inputSchema":{"type":"object","properties":{"offset":{"type":"integer"},"limit":{"type":"integer"}}}},
 {"name":"set_cell","description":"Set a cell value or =formula and recalculate.","inputSchema":{"type":"object","properties":{"cell":{"type":"string"},"value":{"type":"string"}},"required":["cell","value"]}},
-{"name":"eval_formula","description":"Evaluate any Excel formula (94 functions) against the sheet without mutating it.","inputSchema":{"type":"object","properties":{"formula":{"type":"string"}},"required":["formula"]}},
+{"name":"eval_formula","description":"Evaluate any Excel formula (235 functions) against the sheet without mutating it.","inputSchema":{"type":"object","properties":{"formula":{"type":"string"}},"required":["formula"]}},
+{"name":"list_functions","description":"List all supported Excel worksheet function names.","inputSchema":{"type":"object","properties":{}}},
 {"name":"fill_down","description":"Fill a cell formula/value down count rows with relative A1 ref shifting ($A$1 locked).","inputSchema":{"type":"object","properties":{"start_cell":{"type":"string"},"count":{"type":"integer"}},"required":["start_cell","count"]}},
 {"name":"sort_sheet","description":"Sort sheet rows by column name or A1 letter.","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"direction":{"type":"string"}},"required":["column"]}},
 {"name":"filter_rows","description":"Return a non-destructive preview of rows matching column <op> value.","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"op":{"type":"string"},"value":{"type":"string"}},"required":["column","op","value"]}},
 {"name":"pivot_table","description":"Group rows by group_col and sum/count val_col.","inputSchema":{"type":"object","properties":{"group_col":{"type":"string"},"val_col":{"type":"string"}},"required":["group_col","val_col"]}},
+{"name":"crosstab","description":"Build a 2D cross-tab pivot (row_col x col_col) aggregating val_col with grand totals.","inputSchema":{"type":"object","properties":{"row_col":{"type":"string"},"col_col":{"type":"string"},"val_col":{"type":"string"},"agg":{"type":"string"}},"required":["row_col","col_col","val_col"]}},
 {"name":"data_quality","description":"Report empty cells, duplicates, type drift, and IQR outliers.","inputSchema":{"type":"object","properties":{}}},
 {"name":"ai_clean_suggestions","description":"Propose non-destructive cleaning and anomaly diffs (never auto-applied).","inputSchema":{"type":"object","properties":{}}},
 {"name":"diagnose_cell","description":"Explain a cell formula, list precedents, and diagnose errors.","inputSchema":{"type":"object","properties":{"cell":{"type":"string"}},"required":["cell"]}},
@@ -49,6 +55,8 @@ pub(crate) fn call_tool(state: &mut McpState, name: &str, args: &str) -> AppResu
             let f = req_str(args, "formula")?;
             Ok(format_value(&eval_sheet_formula(&state.sheet, &f)?))
         }
+        "list_functions" => Ok(crate::formula::FUNCTION_NAMES.join(", ")),
+        "crosstab" => tool_crosstab(state, args),
         "fill_down" => tool_fill_down(state, args),
         "sort_sheet" => tool_sort(state, args),
         "filter_rows" => tool_filter(state, args),
@@ -75,6 +83,19 @@ pub(crate) fn call_tool(state: &mut McpState, name: &str, args: &str) -> AppResu
             "unknown MCP tool '{other}'"
         ))),
     }
+}
+
+fn tool_crosstab(state: &McpState, args: &str) -> AppResult<String> {
+    let table = sheet_to_table(&state.sheet)?;
+    let agg = extract_str(args, "agg").map_or(Ok(PivotAgg::Sum), |s| PivotAgg::parse(&s))?;
+    let ct = pivot_crosstab_table(
+        &table,
+        &req_str(args, "row_col")?,
+        &req_str(args, "col_col")?,
+        &req_str(args, "val_col")?,
+        agg,
+    )?;
+    Ok(render_grid(&ct, &GridView::default()))
 }
 
 fn tool_read_range(state: &McpState, args: &str) -> String {

@@ -1,4 +1,4 @@
-//! Exhaustive integration matrix covering all 169 built-in Excel functions,
+//! Exhaustive integration matrix covering all 235 built-in Excel functions,
 //! nested combinations, error propagation, dynamic arrays, and cross-sheet refs.
 
 use rusty_csv::domain::formula::{FormulaError, Value};
@@ -218,6 +218,61 @@ const SAMPLES: &[(&str, &str)] = &[
     ("XLOOKUP", "=XLOOKUP(\"East\",A1:A4,C1:C4)"),
     ("XOR", "=XOR(TRUE,FALSE)"),
     ("YEAR", "=YEAR(DATE(2026,1,5))"),
+    // Wave 5 parity additions (+51 functions).
+    ("ARABIC", "=ARABIC(\"XLII\")"),
+    ("ARRAYTOTEXT", "=ARRAYTOTEXT(1,2,3)"),
+    (
+        "AVERAGEIFS",
+        "=AVERAGEIFS(B1:B4,A1:A4,\"North\",C1:C4,\">1\")",
+    ),
+    ("CHOOSECOLS", "=INDEX(CHOOSECOLS(B1:B4,1,3),2)"),
+    ("CHOOSEROWS", "=INDEX(CHOOSEROWS(B1:B4,1,-1),2)"),
+    ("CONFIDENCE.NORM", "=CONFIDENCE.NORM(0.05,10,100)"),
+    ("CONVERT", "=CONVERT(1,\"km\",\"m\")"),
+    ("CORREL", "=CORREL(B1:B4,C1:C4)"),
+    ("COVARIANCE.P", "=COVARIANCE.P(B1:B4,C1:C4)"),
+    ("COVARIANCE.S", "=COVARIANCE.S(B1:B4,C1:C4)"),
+    ("DATEVALUE", "=DATEVALUE(\"2026-01-05\")"),
+    ("DELTA", "=DELTA(5,5)"),
+    ("DROP", "=SUM(DROP(B1:B4,2))"),
+    ("ERROR.TYPE", "=ERROR.TYPE(1/0)"),
+    ("FISHER", "=FISHER(0.5)"),
+    ("FISHERINV", "=FISHERINV(0.5)"),
+    ("FORECAST", "=FORECAST(25,B1:B4,C1:C4)"),
+    ("FORECAST.LINEAR", "=FORECAST.LINEAR(25,B1:B4,C1:C4)"),
+    ("GESTEP", "=GESTEP(5,3)"),
+    ("HLOOKUP", "=HLOOKUP(\"North\",A1:C4,2,FALSE)"),
+    ("HSTACK", "=SUM(HSTACK(B1:B2,C1:C2))"),
+    ("INTERCEPT", "=INTERCEPT(B1:B4,C1:C4)"),
+    ("ISERR", "=ISERR(1/0)"),
+    ("ISNONTEXT", "=ISNONTEXT(42)"),
+    ("MAXIFS", "=MAXIFS(B1:B4,A1:A4,\"North\",C1:C4,\">1\")"),
+    ("MINIFS", "=MINIFS(B1:B4,A1:A4,\"North\",C1:C4,\">1\")"),
+    ("NA", "=NA()"),
+    ("NORM.DIST", "=NORM.DIST(0,0,1,TRUE)"),
+    ("NORM.INV", "=NORM.INV(0.5,100,15)"),
+    ("NORM.S.DIST", "=NORM.S.DIST(0,TRUE)"),
+    ("NORM.S.INV", "=NORM.S.INV(0.975)"),
+    ("PERCENTILE.EXC", "=PERCENTILE.EXC(B1:B4,0.5)"),
+    ("PERCENTILE.INC", "=PERCENTILE.INC(B1:B4,0.5)"),
+    ("PERCENTRANK", "=PERCENTRANK(B1:B4,20)"),
+    ("PERCENTRANK.INC", "=PERCENTRANK.INC(B1:B4,20)"),
+    ("QUARTILE.EXC", "=QUARTILE.EXC(B1:B4,2)"),
+    ("ROMAN", "=ROMAN(42)"),
+    ("RSQ", "=RSQ(B1:B4,C1:C4)"),
+    ("SEQUENCE", "=SUM(SEQUENCE(4))"),
+    ("SLOPE", "=SLOPE(B1:B4,C1:C4)"),
+    ("STANDARDIZE", "=STANDARDIZE(12,10,2)"),
+    ("STEYX", "=STEYX(B1:B4,C1:C4)"),
+    ("TAKE", "=SUM(TAKE(B1:B4,2))"),
+    ("TIMEVALUE", "=TIMEVALUE(\"12:00:00\")"),
+    ("TOCOL", "=SUM(TOCOL(B1:B4))"),
+    ("TOROW", "=SUM(TOROW(B1:B4))"),
+    ("VALUETOTEXT", "=VALUETOTEXT(\"hi\",1)"),
+    ("VSTACK", "=SUM(VSTACK(B1:B2,B3:B4))"),
+    ("WEEKNUM", "=WEEKNUM(DATE(2026,1,5))"),
+    ("WORKDAY", "=WORKDAY(DATE(2026,1,5),5)"),
+    ("XMATCH", "=XMATCH(25,C1:C4,-1)"),
 ];
 
 #[test]
@@ -296,6 +351,72 @@ fn nested_combinations_operators_and_error_propagation() -> AppResult<()> {
     assert_eq!(
         eval_workbook_formula(&wb, "=Other!A1 + SUM(B1:B4)")?,
         Value::Number(180.0)
+    );
+    Ok(())
+}
+
+#[test]
+fn wave5_scalar_value_assertions() -> AppResult<()> {
+    assert_eq!(evaluate("ROMAN(1999)")?, Value::Text("MCMXCIX".to_owned()));
+    assert_eq!(evaluate("ARABIC(\"MCMXCIX\")")?, Value::Number(1999.0));
+    assert_eq!(evaluate("CONVERT(100,\"C\",\"F\")")?, Value::Number(212.0));
+    assert_eq!(
+        evaluate("CONVERT(1,\"mi\",\"km\")")?,
+        Value::Number(1.609_344)
+    );
+    assert_eq!(evaluate("DELTA(3,3)")?, Value::Number(1.0));
+    assert_eq!(evaluate("GESTEP(2,5)")?, Value::Number(0.0));
+    assert_eq!(evaluate("ISERR(NA())")?, Value::Bool(false));
+    assert_eq!(evaluate("ISERR(1/0)")?, Value::Bool(true));
+    assert_eq!(evaluate("ERROR.TYPE(1/0)")?, Value::Number(2.0));
+    assert_eq!(evaluate("ERROR.TYPE(NA())")?, Value::Number(7.0));
+    assert_eq!(evaluate("STANDARDIZE(14,10,2)")?, Value::Number(2.0));
+    assert_eq!(evaluate("SUM(SEQUENCE(5,1,2,2))")?, Value::Number(30.0));
+    Ok(())
+}
+
+#[test]
+fn wave5_range_value_assertions() -> AppResult<()> {
+    let sheet = sample_sheet()?;
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=AVERAGEIFS(B1:B4,A1:A4,\"North\")")?,
+        Value::Number(20.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=MAXIFS(B1:B4,A1:A4,\"North\")")?,
+        Value::Number(30.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=MINIFS(B1:B4,A1:A4,\"North\")")?,
+        Value::Number(10.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=SLOPE(C1:C4,C1:C4)")?,
+        Value::Number(1.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=CORREL(C1:C4,C1:C4)")?,
+        Value::Number(1.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=SUM(TAKE(B1:B4,-2))")?,
+        Value::Number(50.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=SUM(DROP(B1:B4,2))")?,
+        Value::Number(50.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=XMATCH(12,C1:C4,1)")?,
+        Value::Number(3.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=TIMEVALUE(\"06:00:00\")")?,
+        Value::Number(0.25)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=VALUETOTEXT(\"hi\",1)")?,
+        Value::Text("\"hi\"".to_owned())
     );
     Ok(())
 }

@@ -4,7 +4,7 @@ A fast, safe-Rust columnar spreadsheet engine, formula evaluator, interactive te
 
 - **Safe Rust (`unsafe_code = "forbid"`)** with strict Clippy pedantic lints (`unwrap_used`/`expect_used`/`panic` denied)
 - **Minimal dependencies** (`ratatui`, `crossterm`, and pure-Rust `miniz_oxide` only in default builds; optional `--features gpu` adds `wgpu` + `pollster`)
-- **184 Excel-compatible worksheet functions** (Wave 1: 36/36 = 100%, `LET`, `LAMBDA`, `MAP`, `REDUCE`, `SCAN`, `BYROW`, `INDIRECT`, `OFFSET`, `SUBTOTAL`, `AGGREGATE`, `TRANSPOSE`, `RANK.AVG`, `#` spill ref, `@` implicit intersection, `NamedRanges`, `IRR`/`XIRR`/`RATE`/`NPER`, `TEXTSPLIT`, dotted aliases, `Sheet2!A1`, `$A$1`, dynamic arrays — all 184 verified in [formula_matrix.rs](tests/formula_matrix.rs)) — see [docs/FUNCTION_PARITY.md](docs/FUNCTION_PARITY.md)
+- **235 Excel-compatible worksheet functions (~49.0% of Excel)** (Wave 1: 36/36 = 100%, Wave 2–5 incl. `AVERAGEIFS`/`MAXIFS`/`MINIFS`, `HLOOKUP`/`XMATCH`, `SEQUENCE`/`TAKE`/`DROP`/`VSTACK`/`HSTACK`/`TOCOL`/`TOROW`/`CHOOSEROWS`/`CHOOSECOLS`, `CORREL`/`COVARIANCE.P/S`/`SLOPE`/`INTERCEPT`/`RSQ`/`FORECAST`/`STEYX`, `NORM.DIST`/`NORM.S.DIST`/`NORM.INV`/`NORM.S.INV`/`CONFIDENCE.NORM`, `PERCENTILE.INC/EXC`/`QUARTILE.EXC`/`PERCENTRANK`, `CONVERT`/`ROMAN`/`ARABIC`/`DELTA`/`GESTEP`, `WEEKNUM`/`WORKDAY`/`DATEVALUE`/`TIMEVALUE`, `ISERR`/`ISNONTEXT`/`ERROR.TYPE`/`NA`, `LET`/`LAMBDA`/`MAP`/`REDUCE`/`SCAN`/`BYROW`, `Sheet2!A1`, `$A$1` — all 235 verified in [formula_matrix.rs](tests/formula_matrix.rs)) — see [docs/FUNCTION_PARITY.md](docs/FUNCTION_PARITY.md)
 - **Built-in NumPy I/O (`.npy`/`.npz`), classical ML (`ols`, `ridge`, `logistic`, `kmeans`), 2D cross-tab pivots, hash joins, SVG bar/line/pie/scatter+trendline charts, styled `.xlsx` export, and optional `--features gpu` Vulkan/WGSL compute**
 
 ## Benchmarks
@@ -120,7 +120,7 @@ Starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing 13 spreadsheet t
 ## Current Limitations
 
 - **`.xlsx` fidelity:** exports bold shaded headers, thin borders, frozen header row, auto-sized column widths, and row-shifted formulas (`xl/styles.xml`); reads stored (method 0) & DEFLATE (method 8) multi-sheet workbooks. Does not preserve arbitrary Excel themes, pivot caches, or embedded `.xlsx` charts.
-- **Function coverage:** 184 of ~480 Excel functions (specialized legacy/engineering/statistical distributions and structured `Table[Col]` refs not yet implemented).
+- **Function coverage:** 235 of ~480 Excel functions (~49.0%; specialized legacy/engineering/statistical distributions and structured `Table[Col]` refs not yet implemented).
 - **UI / collaboration:** TUI + CLI + MCP only (no web/desktop GUI, VBA macros, or real-time multi-user co-editing).
 
 ## Development

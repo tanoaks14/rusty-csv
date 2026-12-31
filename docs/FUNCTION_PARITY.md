@@ -8,8 +8,8 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave | Implemented | Target | Coverage |
 |------|-------------|--------|----------|
 | **Wave 1 (core)** | 36 | 36 | **100%** |
-| **Wave 2 + Wave 3 + Wave 4 (incl. LAMBDA/aliases)** | 148 | — | — |
-| **Total implemented** | **184** | ~480 Excel total | **~38.3%** |
+| **Wave 2–5 (incl. LAMBDA/365/stats/eng)** | 199 | — | — |
+| **Total implemented** | **235** | ~480 Excel total | **~49.0%** |
 
 > Wave 1 is complete (100%), plus Wave 2 and Wave 3 math, trig, hyperbolic,
 > combinatorics, bitwise, stats, text, date/time, financial (`IRR`, `NPER`,
@@ -78,6 +78,11 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave 3 Text/Date | `EXACT`, `REPLACE`, `CHAR`, `UNICHAR`, `CODE`, `UNICODE`, `T`, `N`, `DOLLAR`, `FIXED`, `NUMBERVALUE`, `HOUR`, `MINUTE`, `SECOND`, `TIME`, `NETWORKDAYS`, `DATEDIF`, `ISOWEEKNUM` | `formula::wave3_text_date` |
 | Wave 3 Financial/Logic/Info | `IRR`, `XIRR`, `NPER`, `RATE`, `EFFECT`, `NOMINAL`, `DDB`, `SYD`, `CHOOSE`, `TYPE`, `ISEVEN`, `ISODD`, `ISLOGICAL`, `RANK.EQ`, `TEXTSPLIT`, `LET`, `INDIRECT`, `OFFSET` | `formula::wave3_fin_logic` / `meta_fns` |
 | Wave 4 Excel 365 & Compat | `LAMBDA`, `MAP`, `REDUCE`, `SCAN`, `BYROW`, `SUBTOTAL`, `AGGREGATE`, `RANK.AVG`, `TRANSPOSE`, `#` spill ref, `@` implicit intersection, `NamedRanges` | `formula::lambda` / `wave4_compat` / `named` |
+| Wave 5 Conditional & Lookups | `AVERAGEIFS`, `MAXIFS`, `MINIFS`, `HLOOKUP`, `XMATCH` | `formula::wave5_cond` |
+| Wave 5 Excel 365 Arrays | `SEQUENCE`, `TAKE`, `DROP`, `VSTACK`, `HSTACK`, `TOCOL`, `TOROW`, `CHOOSEROWS`, `CHOOSECOLS` | `formula::wave5_arrays` |
+| Wave 5 Regression & Percentiles | `COVARIANCE.P`, `COVARIANCE.S`, `CORREL`, `SLOPE`, `INTERCEPT`, `RSQ`, `STEYX`, `FORECAST`, `FORECAST.LINEAR`, `PERCENTILE.INC`, `PERCENTILE.EXC`, `QUARTILE.EXC`, `PERCENTRANK`, `PERCENTRANK.INC`, `STANDARDIZE`, `FISHER`, `FISHERINV` | `formula::wave5_stats` |
+| Wave 5 Normal Distributions | `NORM.DIST`, `NORM.S.DIST`, `NORM.INV`, `NORM.S.INV`, `CONFIDENCE.NORM` | `formula::wave5_dist` |
+| Wave 5 Eng, Text, Date, Info | `CONVERT`, `ROMAN`, `ARABIC`, `DELTA`, `GESTEP`, `ARRAYTOTEXT`, `VALUETOTEXT`, `WEEKNUM`, `WORKDAY`, `DATEVALUE`, `TIMEVALUE`, `ISERR`, `ISNONTEXT`, `ERROR.TYPE`, `NA` | `formula::wave5_misc` / `wave5_eng` |
 
 ## Upcoming Waves
 

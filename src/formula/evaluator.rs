@@ -61,28 +61,19 @@ fn eval_call(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Value {
         "IFERROR" => return eval_iferror(args, resolver),
         _ => {}
     }
-    if let Some(value) = cond_agg::try_eval(name, args, resolver) {
-        return value;
-    }
-    if let Some(value) = lookup::try_eval(name, args, resolver) {
-        return value;
-    }
-    if let Some(value) = crate::formula::meta_fns::try_eval(name, args, resolver) {
-        return value;
-    }
-    if let Some(value) = crate::formula::lambda::try_eval(name, args, resolver) {
-        return value;
-    }
-    if let Some(value) = crate::formula::wave4_compat::try_eval(name, args, resolver) {
-        return value;
-    }
-    if let Some(value) = wave1::try_eval(name, args, resolver) {
-        return value;
-    }
-    if let Some(value) = dynamic::try_eval(name, args, resolver) {
-        return value;
-    }
-    if let Some(value) = wave2_ext::try_eval(name, args, resolver) {
+    if let Some(value) = cond_agg::try_eval(name, args, resolver)
+        .or_else(|| lookup::try_eval(name, args, resolver))
+        .or_else(|| crate::formula::meta_fns::try_eval(name, args, resolver))
+        .or_else(|| crate::formula::lambda::try_eval(name, args, resolver))
+        .or_else(|| crate::formula::wave4_compat::try_eval(name, args, resolver))
+        .or_else(|| crate::formula::wave5_cond::try_eval(name, args, resolver))
+        .or_else(|| crate::formula::wave5_arrays::try_eval(name, args, resolver))
+        .or_else(|| crate::formula::wave5_stats::try_eval(name, args, resolver))
+        .or_else(|| crate::formula::wave5_misc::try_eval(name, args, resolver))
+        .or_else(|| wave1::try_eval(name, args, resolver))
+        .or_else(|| dynamic::try_eval(name, args, resolver))
+        .or_else(|| wave2_ext::try_eval(name, args, resolver))
+    {
         return value;
     }
     let mut values = Vec::new();
