@@ -54,6 +54,7 @@ mod wave8_db;
 mod wave8_fin;
 mod wave8_stat2;
 mod wave8_util;
+mod wave9_365;
 mod wave9_math;
 mod wave9_stat;
 mod wave9_stat_inv;
