@@ -1,4 +1,4 @@
-//! CLI handlers for `v0.3.0` commands: `join`, `crosstab`, and `svgchart`.
+//! CLI handlers for `v0.3.0+` commands: `join`, `crosstab`, `svgchart`, `xlsxchart`.
 
 use std::path::Path;
 
@@ -14,14 +14,34 @@ use crate::ops::load_table;
 use crate::pivot::PivotAgg;
 use crate::pivot_crosstab::pivot_crosstab_table;
 
-/// Dispatch `rusty-csv <join|crosstab|svgchart> ...`.
+/// Dispatch `rusty-csv <join|crosstab|svgchart|xlsxchart> ...`.
 pub(crate) fn run_v3(cmd: &str, args: &[String]) -> AppResult<String> {
     match cmd {
         "join" => run_join(args),
         "crosstab" => run_crosstab(args),
         "svgchart" => run_svgchart(args),
+        "xlsxchart" => run_xlsxchart(args),
         other => Err(AppError::InvalidInput(format!("unknown command '{other}'"))),
     }
+}
+
+fn run_xlsxchart(args: &[String]) -> AppResult<String> {
+    let sheet = crate::ops::load_sheet(Path::new(req(args, 0, "file")?))?;
+    let cat_col = req(args, 1, "cat_col")?;
+    let val_col = req(args, 2, "val_col")?;
+    let out_path = Path::new(req(args, 3, "out.xlsx")?);
+    let sheet_name = out_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Sheet1");
+    crate::storage::xlsx_chart::write_sheet_xlsx_with_chart(
+        out_path, &sheet, sheet_name, cat_col, val_col,
+    )?;
+    Ok(format!(
+        "Wrote XLSX with embedded column chart ({val_col} by {cat_col}) to {}\n",
+        out_path.display()
+    ))
 }
 
 fn run_join(args: &[String]) -> AppResult<String> {
