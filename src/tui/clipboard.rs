@@ -73,6 +73,33 @@ pub(crate) fn os_copy(text: &str) {
 #[cfg(test)]
 pub(crate) fn os_copy(_text: &str) {}
 
+/// Read plain text from the system clipboard if a standard tool is installed.
+#[cfg(not(test))]
+pub(crate) fn os_paste() -> Option<String> {
+    use std::process::Command;
+
+    let candidates: &[(&str, &[&str])] = &[
+        ("wl-paste", &["-n"]),
+        ("xclip", &["-o", "-selection", "clipboard"]),
+        ("pbpaste", &[]),
+    ];
+    for &(bin, args) in candidates {
+        if let Ok(output) = Command::new(bin).args(args).output()
+            && output.status.success()
+            && let Ok(text) = String::from_utf8(output.stdout)
+            && !text.is_empty()
+        {
+            return Some(text);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+pub(crate) fn os_paste() -> Option<String> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::format_tsv;

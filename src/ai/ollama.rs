@@ -51,6 +51,13 @@ impl OllamaProvider {
     }
 }
 
+/// Query loopback Ollama with sheet header context, falling back to `LocalRuleProvider`.
+pub fn ask_with_headers(model: &str, question: &str, headers: &[String]) -> AppResult<String> {
+    let ctx = format!("Headers: {}", headers.join(", "));
+    let provider = OllamaProvider::local_default(model);
+    provider.complete(question, &ctx)
+}
+
 impl Provider for OllamaProvider {
     fn complete(&self, prompt: &str, context: &str) -> AppResult<String> {
         let combined = if context.is_empty() {

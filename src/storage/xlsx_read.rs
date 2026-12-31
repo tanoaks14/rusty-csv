@@ -195,7 +195,8 @@ fn decode_cell(cell_type: &str, body: &str, shared: &[String]) -> CellEntry {
     if let Some((f_text, _)) = between_tag(body, "f") {
         let decoded = xml_unescape(f_text);
         let stripped = decoded.trim().strip_prefix('=').unwrap_or(decoded.trim());
-        return CellEntry::Formula(stripped.to_owned());
+        let shifted = crate::formula::shift_formula(stripped, 0, -1);
+        return CellEntry::Formula(shifted);
     }
     match cell_type {
         "inlineStr" => between_tag(body, "t").map_or(CellEntry::Empty, |(t, _)| {

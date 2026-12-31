@@ -273,7 +273,14 @@ fn run_ai(args: &[String]) -> AppResult<String> {
         }
         "ask" => {
             let sheet = load_sheet(Path::new(req(args, 1, "file")?))?;
-            let q = args.get(2..).unwrap_or(&[]).join(" ");
+            let q_args = args.get(2..).unwrap_or(&[]);
+            if q_args.first().map(String::as_str) == Some("--ollama") {
+                let model = q_args.get(1).map_or("llama3.2", String::as_str);
+                let q = q_args.get(2..).unwrap_or(&[]).join(" ");
+                let ans = crate::ai::ollama::ask_with_headers(model, &q, sheet.headers())?;
+                return Ok(format!("{ans}\n"));
+            }
+            let q = q_args.join(" ");
             let formula = nl_to_formula(&sheet, &q).ok_or_else(|| {
                 AppError::InvalidInput(format!("could not map question '{q}' to a formula"))
             })?;
