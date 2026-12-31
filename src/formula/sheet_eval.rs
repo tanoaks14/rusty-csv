@@ -51,31 +51,29 @@ impl<'a> SheetResolver<'a> {
     /// Evaluate the cell at 0-based `(col, row)`, returning `None` if empty or
     /// out of bounds. Cycles resolve to `#REF!`.
     pub fn eval_coords(&self, col: usize, row: usize) -> Option<Value> {
+        let entry = self.sheet.get(col, row)?;
+        let src = match entry {
+            CellEntry::Empty => return None,
+            CellEntry::Value(v) => return Some(v.clone()),
+            CellEntry::Formula(src) => src,
+        };
         if let Some(cached) = self.cache.borrow().get(&(col, row)) {
             return Some(cached.clone());
         }
-        let entry = self.sheet.get(col, row)?;
-        let value = match entry {
-            CellEntry::Empty => return None,
-            CellEntry::Value(v) => v.clone(),
-            CellEntry::Formula(src) => {
-                if !self.visiting.borrow_mut().insert((col, row)) {
-                    return Some(Value::Error(FormulaError::RefError));
-                }
-                let expanded = crate::formula::table_ref::expand_structured_refs(
-                    src,
-                    self.sheet.headers(),
-                    self.sheet.nrows(),
-                    Some(row),
-                );
-                let result = evaluate_with(&expanded, self)
-                    .unwrap_or(Value::Error(FormulaError::ValueError));
-                self.visiting.borrow_mut().remove(&(col, row));
-                result
-            }
-        };
-        self.cache.borrow_mut().insert((col, row), value.clone());
-        Some(value)
+        if !self.visiting.borrow_mut().insert((col, row)) {
+            return Some(Value::Error(FormulaError::RefError));
+        }
+        let expanded = crate::formula::table_ref::expand_structured_refs(
+            src,
+            self.sheet.headers(),
+            self.sheet.nrows(),
+            Some(row),
+        );
+        let result =
+            evaluate_with(&expanded, self).unwrap_or(Value::Error(FormulaError::ValueError));
+        self.visiting.borrow_mut().remove(&(col, row));
+        self.cache.borrow_mut().insert((col, row), result.clone());
+        Some(result)
     }
 }
 
