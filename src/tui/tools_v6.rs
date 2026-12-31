@@ -1,5 +1,5 @@
-//! TUI handlers for `v1.3.0` commands: `:fuzzydedup`, `:fuzzyjoin`,
-//! `:snapshot`, `:diffsnap`, `:difffile`.
+//! TUI handlers for `v1.3.0`/`v1.4.0` commands: `:fuzzydedup`, `:fuzzyjoin`,
+//! `:snapshot`, `:diffsnap`, `:difffile`, `:page`.
 
 use std::path::Path;
 
@@ -21,9 +21,44 @@ impl TuiApp {
             "snapshot" => self.tool_snapshot(),
             "diffsnap" => self.tool_diffsnap(),
             "difffile" => self.tool_difffile(args),
+            "page" => self.tool_page(args),
             _ => return false,
         }
         true
+    }
+
+    fn tool_page(&mut self, args: &[&str]) {
+        let Some(&row_s) = args.first() else {
+            "Usage: :page <1based_row> [count]".clone_into(&mut self.status);
+            return;
+        };
+        let Ok(row_1) = row_s.parse::<usize>() else {
+            self.status = format!("Invalid row '{row_s}'");
+            return;
+        };
+        let count = args
+            .get(1)
+            .and_then(|s| s.parse::<usize>().ok())
+            .unwrap_or(5_000)
+            .min(crate::storage::paged_csv::MAX_PAGE_ROWS);
+        let offset = row_1.saturating_sub(1);
+        let path = self.meta.path.clone();
+        match crate::storage::paged_csv::PagedCsvIndex::build_index(&path).and_then(|idx| {
+            idx.page_to_sheet(offset, count)
+                .map(|s| (idx.total_rows, s))
+        }) {
+            Ok((total, next)) => {
+                let end = offset.saturating_add(next.nrows());
+                self.sheet = next;
+                self.viewport.cursor_row = 0;
+                self.viewport.cursor_col = 0;
+                self.viewport.row_offset = 0;
+                self.viewport.col_offset = 0;
+                self.recompute();
+                self.status = format!("Paged rows {}..{end} of {total}", offset + 1);
+            }
+            Err(err) => self.status = format!("Page error: {err}"),
+        }
     }
 
     fn tool_fuzzydedup(&mut self, args: &[&str]) {
