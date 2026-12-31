@@ -4,7 +4,7 @@ A fast, safe-Rust columnar spreadsheet engine, formula evaluator, interactive te
 
 - **Safe Rust (`unsafe_code = "forbid"`)** with strict Clippy pedantic lints (`unwrap_used`/`expect_used`/`panic` denied)
 - **Minimal dependencies** (`ratatui`, `crossterm`, and pure-Rust `miniz_oxide` only in default builds; optional `--features gpu` adds `wgpu` + `pollster`)
-- **320 Excel-compatible worksheet functions (~66.7% of Excel)** (Wave 1: 36/36 = 100%, Wave 2–7 incl. all 12 base conversions `BIN2DEC`–`OCT2HEX`, all 14 complex-number `COMPLEX`/`IM*` functions, trig reciprocals/hyperbolic inverses, `ERF`/`ERFC`, `YEARFRAC`/`DAYS360`/`WORKDAY.INTL`/`NETWORKDAYS.INTL`, `BINOM.DIST`/`POISSON.DIST`/`CHISQ.DIST`/`T.DIST`/`F.DIST`/`BETA.DIST`/`GAMMA.DIST`/`LOGNORM.DIST`, `XNPV`/`MIRR`/`IPMT`/`PPMT`/`CUMIPMT`/`CUMPRINC`, `AVERAGEIFS`/`MAXIFS`/`MINIFS`, `HLOOKUP`/`XMATCH`, `SEQUENCE`/`TAKE`/`DROP`/`VSTACK`/`HSTACK`/`TOCOL`/`TOROW`/`CHOOSEROWS`/`CHOOSECOLS`, `CORREL`/`SLOPE`/`INTERCEPT`/`RSQ`/`FORECAST`/`STEYX`, `LET`/`LAMBDA`/`MAP`/`REDUCE`/`SCAN`/`BYROW`, structured **`Table[Col]` / `[@Col]`** refs, `Sheet2!A1`, `$A$1` — all 320 verified in [formula_matrix.rs](tests/formula_matrix.rs)) — see [docs/FUNCTION_PARITY.md](docs/FUNCTION_PARITY.md)
+- **360 Excel-compatible worksheet functions (~75.0% of Excel)** (Wave 1: 36/36 = 100%, Wave 2–8 incl. database `DSUM`/`DAVERAGE`/`DCOUNT`/`DGET`, bonds & T-bills `DB`/`DISC`/`INTRATE`/`TBILL*`/`PRICEMAT`/`YIELDMAT`/`ACCRINTM`, inverse dists & hypothesis tests `CHISQ.INV`/`T.INV`/`GAMMA.INV`/`Z.TEST`/`T.TEST`/`MODE.MULT`, `ADDRESS`/`ROW`/`COLUMN`/`ROWS`/`COLUMNS`, all 12 base conversions, all 14 complex `IM*` fns, trig/hyperbolic/`ERF`, `BINOM`/`POISSON`/`CHISQ`/`T`/`F`/`BETA`/`GAMMA`, `XNPV`/`MIRR`/`IPMT`/`PPMT`/`CUMIPMT`/`CUMPRINC`, `AVERAGEIFS`/`MAXIFS`/`MINIFS`, `HLOOKUP`/`XMATCH`, `SEQUENCE`/`TAKE`/`DROP`/`VSTACK`/`HSTACK`, `LET`/`LAMBDA`/`MAP`/`REDUCE`/`SCAN`/`BYROW`, structured **`Table[Col]` / `[@Col]`** refs, `Sheet2!A1`, `$A$1` — all 360 verified in [formula_matrix.rs](tests/formula_matrix.rs)) — see [docs/FUNCTION_PARITY.md](docs/FUNCTION_PARITY.md)
 - **Built-in NumPy I/O (`.npy`/`.npz`), classical ML (`ols`, `ridge`, `logistic`, `kmeans`), 2D cross-tab pivots, hash joins, SVG bar/line/pie/scatter+trendline charts, styled `.xlsx` export, and optional `--features gpu` Vulkan/WGSL compute**
 
 ## Benchmarks
@@ -120,7 +120,7 @@ Starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing 13 spreadsheet t
 ## Current Limitations
 
 - **`.xlsx` fidelity:** exports bold shaded headers, thin borders, frozen header row, auto-sized column widths, and row-shifted formulas (`xl/styles.xml`); reads stored (method 0) & DEFLATE (method 8) multi-sheet workbooks. Does not preserve arbitrary Excel themes, pivot caches, or embedded `.xlsx` charts.
-- **Function coverage:** 320 of ~480 Excel functions (~66.7%; specialized legacy/bond/cube/web functions not yet implemented).
+- **Function coverage:** 360 of ~480 Excel functions (~75.0%; specialized cube/web/RTD/legacy functions not yet implemented).
 - **UI / collaboration:** TUI + CLI + MCP only (no web/desktop GUI, VBA macros, or real-time multi-user co-editing).
 
 ## Development

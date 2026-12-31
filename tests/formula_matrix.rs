@@ -1,4 +1,4 @@
-//! Exhaustive integration matrix covering all 320 built-in Excel functions,
+//! Exhaustive integration matrix covering all 360 built-in Excel functions,
 //! nested combinations, error propagation, dynamic arrays, structured refs, and cross-sheet refs.
 
 use rusty_csv::domain::formula::{FormulaError, Value};
@@ -363,6 +363,47 @@ const SAMPLES: &[(&str, &str)] = &[
     ("SQRTPI", "=SQRTPI(2)"),
     ("WORKDAY.INTL", "=WORKDAY.INTL(DATE(2026,1,5),5,11)"),
     ("YEARFRAC", "=YEARFRAC(DATE(2026,1,1),DATE(2027,1,1),3)"),
+    // Wave 8 parity additions (+40 functions: DB, bond/T-bill, inverse dists, Z/T test, refs).
+    ("ACCRINTM", "=ACCRINTM(100,465,0.1,1000)"),
+    ("ADDRESS", "=ADDRESS(2,3,1)"),
+    ("CHISQ.INV", "=CHISQ.INV(0.5,2)"),
+    ("CHISQ.INV.RT", "=CHISQ.INV.RT(0.05,2)"),
+    ("COLUMN", "=COLUMN(C2)"),
+    ("COLUMNS", "=COLUMNS(A1:C4)"),
+    ("DAVERAGE", "=DAVERAGE(A1:C4,2,A1:A2)"),
+    ("DB", "=DB(1000,100,5,1)"),
+    ("DCOUNT", "=DCOUNT(A1:C4,2,A1:A2)"),
+    ("DCOUNTA", "=DCOUNTA(A1:C4,1,A1:A2)"),
+    ("DGET", "=DGET(A1:C4,2,A1:A2)"),
+    ("DISC", "=DISC(100,200,98,100)"),
+    ("DMAX", "=DMAX(A1:C4,2,A1:A2)"),
+    ("DMIN", "=DMIN(A1:C4,2,A1:A2)"),
+    ("DPRODUCT", "=DPRODUCT(A1:C4,2,A1:A2)"),
+    ("DSUM", "=DSUM(A1:C4,2,A1:A2)"),
+    ("GAMMA.INV", "=GAMMA.INV(0.5,2,1)"),
+    ("GAUSS", "=GAUSS(0)"),
+    ("INTRATE", "=INTRATE(100,200,98,100)"),
+    ("ISPMT", "=ISPMT(0.1,1,4,1000)"),
+    ("MODE.MULT", "=INDEX(MODE.MULT(B1:B4),1)"),
+    ("PERCENTRANK.EXC", "=PERCENTRANK.EXC(B1:B4,20)"),
+    ("PHI", "=PHI(0)"),
+    ("PRICEMAT", "=PRICEMAT(150,465,100,0.08,0.09)"),
+    ("RECEIVED", "=RECEIVED(100,200,98,0.05)"),
+    ("ROW", "=ROW(C5)"),
+    ("ROWS", "=ROWS(A1:C4)"),
+    ("SKEW.P", "=SKEW.P(B1:B4)"),
+    ("STDEVA", "=STDEVA(1,2,TRUE)"),
+    ("STDEVPA", "=STDEVPA(1,2,TRUE)"),
+    ("T.INV", "=T.INV(0.95,10)"),
+    ("T.INV.2T", "=T.INV.2T(0.05,10)"),
+    ("T.TEST", "=T.TEST(B1:B4,C1:C4,2,2)"),
+    ("TBILLEQ", "=TBILLEQ(100,200,0.05)"),
+    ("TBILLPRICE", "=TBILLPRICE(100,200,0.05)"),
+    ("TBILLYIELD", "=TBILLYIELD(100,200,98)"),
+    ("VARA", "=VARA(1,2,TRUE)"),
+    ("VARPA", "=VARPA(1,2,TRUE)"),
+    ("YIELDMAT", "=YIELDMAT(150,465,100,0.08,99)"),
+    ("Z.TEST", "=Z.TEST(B1:B4,20)"),
 ];
 
 #[test]
@@ -584,6 +625,76 @@ fn wave7_trig_and_dates() -> AppResult<()> {
     assert_eq!(
         evaluate("YEARFRAC(DATE(2026,1,1),DATE(2027,1,1),3)")?,
         Value::Number(1.0)
+    );
+    Ok(())
+}
+
+#[test]
+fn wave8_db_and_refs() -> AppResult<()> {
+    let mut s = Sheet::new(vec!["cat".into(), "qty".into(), "price".into()], vec![]);
+    let rows = [
+        ("cat", "qty", "price"),
+        ("North", "10", "5"),
+        ("South", "20", "10"),
+        ("North", "30", "15"),
+        ("cat", "", ""),
+        ("North", "", ""),
+    ];
+    for (i, (a, b, c)) in rows.iter().enumerate() {
+        let r = i + 1;
+        s.set_input(&format!("A{r}"), a)?;
+        s.set_input(&format!("B{r}"), b)?;
+        s.set_input(&format!("C{r}"), c)?;
+    }
+    assert_eq!(
+        eval_sheet_formula(&s, "=DSUM(A1:C4,\"qty\",A5:A6)")?,
+        Value::Number(40.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&s, "=DAVERAGE(A1:C4,\"qty\",A5:A6)")?,
+        Value::Number(20.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&s, "=DCOUNT(A1:C4,\"qty\",A5:A6)")?,
+        Value::Number(2.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&s, "=DMAX(A1:C4,\"qty\",A5:A6)")?,
+        Value::Number(30.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&s, "=DPRODUCT(A1:C4,\"qty\",A5:A6)")?,
+        Value::Number(300.0)
+    );
+    assert_eq!(evaluate("ADDRESS(2,3,1)")?, Value::Text("$C$2".to_owned()));
+    assert_eq!(evaluate("ADDRESS(2,3,4)")?, Value::Text("C2".to_owned()));
+    assert_eq!(evaluate("ROW(B7)")?, Value::Number(7.0));
+    assert_eq!(evaluate("COLUMN(C2)")?, Value::Number(3.0));
+    assert_eq!(evaluate("ROWS(A1:C4)")?, Value::Number(4.0));
+    assert_eq!(evaluate("COLUMNS(A1:C4)")?, Value::Number(3.0));
+    Ok(())
+}
+
+#[test]
+fn wave8_fin_and_inverse_dists() -> AppResult<()> {
+    assert_eq!(evaluate("ISPMT(0.1,1,4,1000)")?, Value::Number(-75.0));
+    assert_eq!(
+        evaluate("ACCRINTM(100,465,0.1,1000)")?,
+        Value::Number(100.0)
+    );
+    assert_eq!(evaluate("ROUND(GAUSS(0),6)")?, Value::Number(0.0));
+    assert_eq!(evaluate("ROUND(PHI(0),6)")?, Value::Number(0.398_942));
+    assert_eq!(
+        evaluate("ROUND(CHISQ.DIST(CHISQ.INV(0.75,4),4,TRUE),4)")?,
+        Value::Number(0.75)
+    );
+    assert_eq!(
+        evaluate("ROUND(T.DIST(T.INV(0.95,10),10,TRUE),4)")?,
+        Value::Number(0.95)
+    );
+    assert_eq!(
+        evaluate("ROUND(GAMMA.DIST(GAMMA.INV(0.6,2,1),2,1,TRUE),4)")?,
+        Value::Number(0.6)
     );
     Ok(())
 }
