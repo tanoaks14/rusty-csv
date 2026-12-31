@@ -127,6 +127,7 @@ const COMMANDS: &[(&str, &str, &[Slot])] = &[
     ("snapshot", ":snapshot", &[]),
     ("diffsnap", ":diffsnap", &[]),
     ("difffile", ":difffile <other_file>", &[]),
+    ("page", ":page <row> [count]", &[]),
     ("help", ":help", &[]),
 ];
 

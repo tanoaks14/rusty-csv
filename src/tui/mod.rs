@@ -130,25 +130,15 @@ fn load_sheet_with_recovery(
     match load_sheet(path) {
         Ok(sheet) => Ok((sheet, None)),
         Err(err) if err.to_string().contains("interactive limit") => {
-            let win = crate::storage::stream_csv::read_csv_window(path, 0, 5_000)?;
-            let mut rows = Vec::with_capacity(win.rows.len());
-            for raw_row in win.rows {
-                rows.push(
-                    raw_row
-                        .into_iter()
-                        .map(|s| crate::domain::sheet::Sheet::parse_input(&s))
-                        .collect(),
-                );
-            }
+            let idx = crate::storage::paged_csv::PagedCsvIndex::build_index(path)?;
+            let sheet = idx.page_to_sheet(0, 5_000)?;
             let msg = format!(
-                "Streaming preview: first {} of {} rows",
-                rows.len(),
-                win.total_rows
+                "Paged mode: rows 1..{} of {} ({} checkpoints) — :page <row> [count]",
+                sheet.nrows(),
+                idx.total_rows,
+                idx.checkpoints.len()
             );
-            Ok((
-                crate::domain::sheet::Sheet::new(win.headers, rows),
-                Some(msg),
-            ))
+            Ok((sheet, Some(msg)))
         }
         Err(err) => Err(err),
     }

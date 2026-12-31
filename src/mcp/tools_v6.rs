@@ -1,4 +1,5 @@
-//! Extended MCP tools (`v1.3.0`): `fuzzy_dedup`, `fuzzy_join`, `sheet_diff`.
+//! Extended MCP tools (`v1.3.0`/`v1.4.0`): `fuzzy_dedup`, `fuzzy_join`,
+//! `sheet_diff`, `paged_read`.
 
 use crate::diff::{diff_sheets, format_diff};
 use crate::error::{AppError, AppResult};
@@ -21,8 +22,30 @@ pub(crate) fn call_tool_v6(
         "fuzzy_dedup" => Some(tool_fuzzy_dedup(state, args)),
         "fuzzy_join" => Some(tool_fuzzy_join(state, args)),
         "sheet_diff" => Some(tool_sheet_diff(state, args)),
+        "paged_read" => Some(tool_paged_read(state, args)),
         _ => None,
     }
+}
+
+fn tool_paged_read(state: &McpState, args: &str) -> AppResult<String> {
+    let raw_path = req_str(args, "path")?;
+    let path = resolve_export_path(&raw_path, state.base_dir.as_deref())?;
+    let offset = extract_raw(args, "offset")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(0);
+    let limit = extract_raw(args, "limit")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(25)
+        .min(200);
+    let idx = crate::storage::paged_csv::PagedCsvIndex::build_index(&path)?;
+    let sheet = idx.page_to_sheet(offset, limit)?;
+    let end = offset.saturating_add(sheet.nrows());
+    Ok(format!(
+        "Paged CSV: rows {offset}..{end} of {} ({} checkpoints)\n{}",
+        idx.total_rows,
+        idx.checkpoints.len(),
+        render_grid(&sheet, &GridView::default())
+    ))
 }
 
 fn tool_fuzzy_dedup(state: &McpState, args: &str) -> AppResult<String> {

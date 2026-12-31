@@ -440,4 +440,34 @@ mod tests {
         assert!(bad_diff.contains("\"isError\":true"), "got {bad_diff}");
         Ok(())
     }
+
+    #[test]
+    fn mcp_v8_paged_read_and_path_guard() -> AppResult<()> {
+        let base = std::env::temp_dir().join(format!("rusty-csv-mcp-v8-{}", std::process::id()));
+        std::fs::create_dir_all(&base)?;
+        let _guard = DirGuard(base.clone());
+        let mut csv = String::from("id,name\n");
+        for i in 1..=2_500_usize {
+            use std::fmt::Write as _;
+            let _ = writeln!(csv, "{i},row{i}");
+        }
+        std::fs::write(base.join("huge.csv"), csv)?;
+        let mut st = McpState::with_base_dir(Sheet::new(vec!["a".into()], vec![]), base);
+        let ok = call_mcp(
+            &mut st,
+            "paged_read",
+            r#"{"path":"huge.csv","offset":2000,"limit":3}"#,
+        );
+        assert!(
+            ok.contains("rows 2000..2003 of 2500") && ok.contains("row2001"),
+            "got {ok}"
+        );
+        let bad = call_mcp(
+            &mut st,
+            "paged_read",
+            r#"{"path":"../escape.csv","offset":0,"limit":3}"#,
+        );
+        assert!(bad.contains("\"isError\":true"), "got {bad}");
+        Ok(())
+    }
 }

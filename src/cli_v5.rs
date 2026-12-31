@@ -1,4 +1,4 @@
-//! CLI handlers for `v1.3.0+` commands: `fuzzydedup`, `fuzzyjoin`.
+//! CLI handlers for `v1.3.0+` commands: `fuzzydedup`, `fuzzyjoin`, `page`.
 
 use std::path::Path;
 
@@ -14,8 +14,28 @@ pub(crate) fn run_v5(cmd: &str, args: &[String]) -> AppResult<String> {
     match cmd {
         "fuzzydedup" => run_fuzzydedup(args),
         "fuzzyjoin" => run_fuzzyjoin(args),
+        "page" => run_page(args),
         other => Err(AppError::InvalidInput(format!("unknown command '{other}'"))),
     }
+}
+
+fn run_page(args: &[String]) -> AppResult<String> {
+    let path = Path::new(req(args, 0, "file")?);
+    let offset = flag_usize(args, "--offset", 0)?;
+    let rows = flag_usize(args, "--rows", 25)?;
+    let idx = crate::storage::paged_csv::PagedCsvIndex::build_index(path)?;
+    let sheet = idx.page_to_sheet(offset, rows)?;
+    let end = offset.saturating_add(sheet.nrows());
+    let mb = usize_to_f64_u64(idx.file_bytes) / (1024.0 * 1024.0);
+    let banner = format!(
+        "Paged CSV: rows {offset}..{end} of {} ({mb:.2} MB, {} checkpoints)\n",
+        idx.total_rows,
+        idx.checkpoints.len()
+    );
+    Ok(format!(
+        "{banner}{}",
+        render_grid(&sheet, &GridView::default())
+    ))
 }
 
 fn run_fuzzydedup(args: &[String]) -> AppResult<String> {
@@ -82,4 +102,17 @@ fn flag_f64(args: &[String], flag: &str, default: f64) -> AppResult<f64> {
         .ok()
         .filter(|v| v.is_finite())
         .ok_or_else(|| AppError::InvalidInput(format!("{flag} must be a finite number")))
+}
+
+fn flag_usize(args: &[String], flag: &str, default: usize) -> AppResult<usize> {
+    let Some(pos) = args.iter().position(|a| a == flag) else {
+        return Ok(default);
+    };
+    req(args, pos + 1, flag)?
+        .parse::<usize>()
+        .map_err(|_| AppError::InvalidInput(format!("{flag} must be a non-negative integer")))
+}
+
+fn usize_to_f64_u64(bytes: u64) -> f64 {
+    f64::from(u32::try_from(bytes / 1_024).unwrap_or(u32::MAX)) * 1_024.0
 }
