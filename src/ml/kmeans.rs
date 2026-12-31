@@ -71,6 +71,73 @@ pub fn fit_kmeans(
     })
 }
 
+/// Fit K-Means using GPU pairwise L2 distances when `use_gpu` is true and the
+/// `gpu` feature is compiled in (falls back cleanly to CPU otherwise).
+pub fn fit_kmeans_device(
+    x: &[f64],
+    rows: usize,
+    feats: usize,
+    clusters: usize,
+    use_gpu: bool,
+) -> AppResult<(KMeansModel, &'static str)> {
+    #[cfg(feature = "gpu")]
+    if use_gpu && let Ok(ctx) = crate::gpu::GpuContext::new() {
+        check_matrix(x, rows, feats)?;
+        if clusters == 0 || clusters > rows || feats == 0 {
+            return Err(AppError::InvalidInput(
+                "invalid k-means parameters".to_owned(),
+            ));
+        }
+        let mut centroids = init_centroids(x, rows, feats, clusters);
+        let x_f32: Vec<f32> = x.iter().map(|&v| f64_to_f32(v)).collect();
+        let mut labels = vec![0_usize; rows];
+        let mut inertia = 0.0;
+        for _ in 0..50 {
+            let c_f32: Vec<f32> = centroids.iter().map(|&v| f64_to_f32(v)).collect();
+            let dists = ctx.pairwise_l2_f32(&x_f32, &c_f32, (rows, feats, clusters))?;
+            let mut changed = false;
+            inertia = 0.0;
+            for row_i in 0..rows {
+                let slice = &dists[row_i * clusters..(row_i + 1) * clusters];
+                let (best_c, best_d) = slice
+                    .iter()
+                    .enumerate()
+                    .min_by(|a, b| a.1.total_cmp(b.1))
+                    .map_or((0, 0.0), |(i, &d)| (i, f64::from(d)));
+                inertia += best_d;
+                if labels[row_i] != best_c {
+                    labels[row_i] = best_c;
+                    changed = true;
+                }
+            }
+            update_centroids(x, &labels, &mut centroids, (rows, feats, clusters));
+            if !changed {
+                break;
+            }
+        }
+        return Ok((
+            KMeansModel {
+                k: clusters,
+                d: feats,
+                centroids,
+                inertia,
+            },
+            "gpu",
+        ));
+    }
+    let _ = use_gpu;
+    Ok((fit_kmeans(x, rows, feats, clusters, 50)?, "cpu"))
+}
+
+#[cfg(feature = "gpu")]
+fn f64_to_f32(v: f64) -> f32 {
+    // ALLOW: WebGPU compute shaders operate on f32.
+    #[allow(clippy::cast_possible_truncation)]
+    {
+        v as f32
+    }
+}
+
 fn init_centroids(x: &[f64], rows: usize, feats: usize, clusters: usize) -> Vec<f64> {
     let mut centroids = Vec::with_capacity(clusters * feats);
     centroids.extend_from_slice(&x[..feats]);

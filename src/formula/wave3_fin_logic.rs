@@ -8,6 +8,7 @@ pub(crate) fn call(name: &str, args: &[Value]) -> Option<Value> {
     let nums = numbers_of(args);
     match name {
         "IRR" => Some(irr_fn(&nums)),
+        "XIRR" => Some(xirr_fn(args)),
         "NPER" => Some(nper_fn(&nums)),
         "RATE" => Some(rate_fn(&nums)),
         "EFFECT" => Some(effect_fn(&nums)),
@@ -19,6 +20,7 @@ pub(crate) fn call(name: &str, args: &[Value]) -> Option<Value> {
         "ISEVEN" => Some(parity_fn(args, true)),
         "ISODD" => Some(parity_fn(args, false)),
         "ISLOGICAL" => Some(matches_fn(args, |v| matches!(v, Value::Bool(_)))),
+        "TEXTSPLIT" => Some(text_split_fn(args)),
         _ => None,
     }
 }
@@ -60,6 +62,57 @@ fn irr_fn(cashflows: &[f64]) -> Value {
     Value::Error(FormulaError::ValueError)
 }
 
+fn xirr_fn(args: &[Value]) -> Value {
+    if !args.len().is_multiple_of(2) || args.len() < 4 {
+        return Value::Error(FormulaError::ValueError);
+    }
+    let half = args.len() / 2;
+    let mut flows = Vec::with_capacity(half);
+    let mut dates = Vec::with_capacity(half);
+    for v in &args[..half] {
+        match v {
+            Value::Number(n) if n.is_finite() => flows.push(*n),
+            _ => return Value::Error(FormulaError::ValueError),
+        }
+    }
+    for v in &args[half..] {
+        match v {
+            Value::Date(d) | Value::Number(d) if d.is_finite() => dates.push(*d),
+            _ => return Value::Error(FormulaError::ValueError),
+        }
+    }
+    let d0 = dates[0];
+    let mut rate = 0.1_f64;
+    for _ in 0..100 {
+        let mut f = 0.0;
+        let mut df = 0.0;
+        for (&cf, &d) in flows.iter().zip(&dates) {
+            let years = (d - d0) / 365.0;
+            let disc = (1.0 + rate).powf(years);
+            if disc == 0.0 || !disc.is_finite() {
+                return Value::Error(FormulaError::ValueError);
+            }
+            f += cf / disc;
+            df -= years * cf / ((1.0 + rate) * disc);
+        }
+        if f.abs() < 1e-8 {
+            return Value::Number(rate);
+        }
+        if df.abs() < 1e-12 {
+            break;
+        }
+        let next = rate - f / df;
+        if !next.is_finite() || next <= -0.999 {
+            break;
+        }
+        if (next - rate).abs() < 1e-10 {
+            return Value::Number(next);
+        }
+        rate = next;
+    }
+    Value::Error(FormulaError::ValueError)
+}
+
 fn nper_fn(nums: &[f64]) -> Value {
     let (Some(&r), Some(&pmt), Some(&pv)) = (nums.first(), nums.get(1), nums.get(2)) else {
         return Value::Error(FormulaError::ValueError);
@@ -74,10 +127,11 @@ fn nper_fn(nums: &[f64]) -> Value {
     }
     let num = pmt - fv * r;
     let den = pmt + pv * r;
-    if num <= 0.0 || den <= 0.0 {
+    let ratio = num / den;
+    if !ratio.is_finite() || ratio <= 0.0 {
         return Value::Error(FormulaError::ValueError);
     }
-    Value::Number((num / den).ln() / (1.0 + r).ln())
+    Value::Number(ratio.ln() / (1.0 + r).ln())
 }
 
 fn rate_fn(nums: &[f64]) -> Value {
@@ -190,6 +244,20 @@ fn parity_fn(args: &[Value], want_even: bool) -> Value {
         }
         _ => Value::Error(FormulaError::ValueError),
     }
+}
+
+fn text_split_fn(args: &[Value]) -> Value {
+    let (Some(Value::Text(s)), Some(Value::Text(d))) = (args.first(), args.get(1)) else {
+        return Value::Error(FormulaError::ValueError);
+    };
+    if d.is_empty() {
+        return Value::Error(FormulaError::ValueError);
+    }
+    Value::Array(
+        s.split(d.as_str())
+            .map(|p| Value::Text(p.to_owned()))
+            .collect(),
+    )
 }
 
 fn matches_fn(args: &[Value], pred: fn(&Value) -> bool) -> Value {

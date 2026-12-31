@@ -74,9 +74,17 @@ fn eval_index(args: &[Expr], resolver: &dyn Resolver) -> Value {
     let [range_expr, row_expr] = args else {
         return Value::Error(FormulaError::ValueError);
     };
-    let range = match resolve_range_slots(range_expr, resolver) {
-        Ok(r) => r,
-        Err(e) => return Value::Error(e),
+    let range = if matches!(range_expr, Expr::Range { .. }) {
+        match resolve_range_slots(range_expr, resolver) {
+            Ok(r) => r,
+            Err(e) => return Value::Error(e),
+        }
+    } else {
+        match eval_with(range_expr, resolver) {
+            Value::Array(items) => items.into_iter().map(Some).collect(),
+            Value::Error(e) => return Value::Error(e),
+            other => vec![Some(other)],
+        }
     };
     let row_val = eval_with(row_expr, resolver);
     if let Value::Error(e) = row_val {

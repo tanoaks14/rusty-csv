@@ -1,6 +1,6 @@
 //! Prefix-based formula autocomplete for built-in functions and column headers.
 
-/// All built-in worksheet function names supported by `rusty-csv` (169 total).
+/// All built-in worksheet function names supported by `rusty-csv` (172 total).
 pub const FUNCTION_NAMES: &[&str] = &[
     "ABS",
     "ACOS",
@@ -116,6 +116,7 @@ pub const FUNCTION_NAMES: &[&str] = &[
     "QUOTIENT",
     "RADIANS",
     "RANK",
+    "RANK.EQ",
     "RATE",
     "REPLACE",
     "REPT",
@@ -152,6 +153,7 @@ pub const FUNCTION_NAMES: &[&str] = &[
     "TEXTAFTER",
     "TEXTBEFORE",
     "TEXTJOIN",
+    "TEXTSPLIT",
     "TIME",
     "TODAY",
     "TRIM",
@@ -168,6 +170,7 @@ pub const FUNCTION_NAMES: &[&str] = &[
     "VARP",
     "VLOOKUP",
     "WEEKDAY",
+    "XIRR",
     "XLOOKUP",
     "XOR",
     "YEAR",

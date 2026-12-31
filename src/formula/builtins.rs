@@ -25,7 +25,8 @@ pub(crate) fn call(name: &str, args: &[Value]) -> Option<Value> {
         "MONTH" => Some(date_part(args, |_, m, _| i64::from(m))),
         "DAY" => Some(date_part(args, |_, _, d| i64::from(d))),
         "ABS" => Some(unary_num(args, f64::abs)),
-        "INT" | "FLOOR" => Some(unary_num(args, f64::floor)),
+        "INT" => Some(unary_num(args, f64::floor)),
+        "FLOOR" => Some(floor_of(args)),
         "SQRT" => Some(sqrt_of(args)),
         "ROUND" => Some(round_of(args)),
         "MOD" => Some(mod_of(args)),
@@ -125,6 +126,17 @@ fn date_part(args: &[Value], extract: fn(i64, u32, u32) -> i64) -> Value {
 fn unary_num(args: &[Value], op: fn(f64) -> f64) -> Value {
     match args {
         [Value::Number(n)] => Value::Number(op(*n)),
+        _ => Value::Error(FormulaError::ValueError),
+    }
+}
+
+fn floor_of(args: &[Value]) -> Value {
+    match args {
+        [Value::Number(x)] => Value::Number(x.floor()),
+        [Value::Number(x), Value::Number(sig)] if *sig != 0.0 => {
+            Value::Number((x / sig).floor() * sig)
+        }
+        [Value::Number(_), Value::Number(_)] => Value::Error(FormulaError::DivByZero),
         _ => Value::Error(FormulaError::ValueError),
     }
 }

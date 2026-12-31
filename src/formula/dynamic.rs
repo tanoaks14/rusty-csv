@@ -97,7 +97,7 @@ fn eval_filter(args: &[Expr], resolver: &dyn Resolver) -> Value {
     }
     let (data, mask) = match (
         resolve_range_slots(&args[0], resolver),
-        resolve_range_slots(&args[1], resolver),
+        resolve_filter_mask(&args[1], resolver),
     ) {
         (Ok(d), Ok(m)) => (d, m),
         (Err(e), _) | (_, Err(e)) => return Value::Error(e),
@@ -123,6 +123,43 @@ fn eval_filter(args: &[Expr], resolver: &dyn Resolver) -> Value {
         }
     } else {
         Value::Array(out)
+    }
+}
+
+fn resolve_filter_mask(
+    expr: &Expr,
+    resolver: &dyn Resolver,
+) -> Result<Vec<Option<Value>>, FormulaError> {
+    if let Expr::Compare { op, lhs, rhs } = expr
+        && matches!(lhs.as_ref(), Expr::Range { .. })
+    {
+        let left_slots = resolve_range_slots(lhs, resolver)?;
+        let right_val = eval_with(rhs, resolver);
+        let mut out = Vec::with_capacity(left_slots.len());
+        for slot in left_slots {
+            let keep = slot.is_some_and(|lv| compare_slot(&lv, &right_val, op));
+            out.push(Some(Value::Bool(keep)));
+        }
+        return Ok(out);
+    }
+    resolve_range_slots(expr, resolver)
+}
+
+fn compare_slot(lv: &Value, rv: &Value, op: &crate::domain::formula::ComparisonOp) -> bool {
+    use crate::domain::formula::ComparisonOp;
+    let ord = match (lv, rv) {
+        (Value::Number(a), Value::Number(b)) | (Value::Date(a), Value::Date(b)) => a.total_cmp(b),
+        (Value::Text(a), Value::Text(b)) => a.to_lowercase().cmp(&b.to_lowercase()),
+        (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
+        _ => return false,
+    };
+    match op {
+        ComparisonOp::Eq => ord == Ordering::Equal,
+        ComparisonOp::NotEq => ord != Ordering::Equal,
+        ComparisonOp::Lt => ord == Ordering::Less,
+        ComparisonOp::Gt => ord == Ordering::Greater,
+        ComparisonOp::Le => ord != Ordering::Greater,
+        ComparisonOp::Ge => ord != Ordering::Less,
     }
 }
 

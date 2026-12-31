@@ -91,20 +91,25 @@ fn cmp_num(cmp: Cmp, a: f64, b: f64) -> bool {
     }
 }
 
-/// Evaluate single-range `COUNTIF`, `SUMIF`, or `AVERAGEIF` directly over
-/// contiguous [`ColumnData`] slices. Returns `None` when general evaluation is needed.
+type CondList<'a> = (Vec<(&'a ColumnData, Criteria)>, usize, usize);
+
+/// Evaluate single-range `COUNTIF`, `COUNTIFS`, `SUMIF`, `SUMIFS`, or `AVERAGEIF`
+/// directly over contiguous [`ColumnData`] slices.
 pub(crate) fn try_eval_cond(table: &Table, name: &str, args: &[Expr]) -> Option<Value> {
     match (name, args) {
         ("COUNTIF", [Expr::Range { start, end }, crit_expr]) => {
             let (crit_col, lo, hi) = resolve_col_range(table, start, end)?;
             let crit = Criteria::from_expr(crit_expr)?;
-            let mut count = 0_u32;
-            for r in lo..hi {
-                if crit.matches(crit_col, r) {
-                    count = count.saturating_add(1);
-                }
-            }
-            Some(Value::Number(f64::from(count)))
+            let count = (lo..hi).filter(|&r| crit.matches(crit_col, r)).count();
+            Some(Value::Number(f64::from(
+                u32::try_from(count).unwrap_or(u32::MAX),
+            )))
+        }
+        ("COUNTIFS", pairs) if pairs.len() >= 2 && pairs.len().is_multiple_of(2) => {
+            eval_countifs(table, pairs)
+        }
+        ("SUMIFS", rest) if rest.len() >= 3 && (rest.len() - 1).is_multiple_of(2) => {
+            eval_sumifs(table, rest)
         }
         (
             "SUMIF" | "AVERAGEIF",
@@ -133,6 +138,60 @@ pub(crate) fn try_eval_cond(table: &Table, name: &str, args: &[Expr]) -> Option<
         }
         _ => None,
     }
+}
+
+fn eval_countifs(table: &Table, pairs: &[Expr]) -> Option<Value> {
+    let (conds, lo, hi) = parse_criteria_pairs(table, pairs)?;
+    let count = (lo..hi)
+        .filter(|&r| conds.iter().all(|(col, c)| c.matches(col, r)))
+        .count();
+    Some(Value::Number(f64::from(
+        u32::try_from(count).unwrap_or(u32::MAX),
+    )))
+}
+
+fn eval_sumifs(table: &Table, rest: &[Expr]) -> Option<Value> {
+    let (Expr::Range { start: vs, end: ve }, pairs) = (&rest[0], &rest[1..]) else {
+        return None;
+    };
+    let (val_col, vlo, vhi) = resolve_col_range(table, vs, ve)?;
+    let (conds, lo, hi) = parse_criteria_pairs(table, pairs)?;
+    if vlo != lo || vhi != hi {
+        return None;
+    }
+    let mut sum = 0.0;
+    for r in lo..hi {
+        if conds.iter().all(|(col, c)| c.matches(col, r)) {
+            match val_col {
+                ColumnData::Int(v) => sum += i64_to_f64(v[r]),
+                ColumnData::Float(v) if v[r].is_finite() => sum += v[r],
+                ColumnData::Float(_) => {}
+                _ => return None,
+            }
+        }
+    }
+    Some(Value::Number(sum))
+}
+
+fn parse_criteria_pairs<'a>(table: &'a Table, pairs: &[Expr]) -> Option<CondList<'a>> {
+    let mut conds = Vec::with_capacity(pairs.len() / 2);
+    let mut bounds: Option<(usize, usize)> = None;
+    for pair in pairs.as_chunks::<2>().0 {
+        let [Expr::Range { start, end }, crit_expr] = pair else {
+            return None;
+        };
+        let (col, lo, hi) = resolve_col_range(table, start, end)?;
+        if let Some((blo, bhi)) = bounds {
+            if blo != lo || bhi != hi {
+                return None;
+            }
+        } else {
+            bounds = Some((lo, hi));
+        }
+        conds.push((col, Criteria::from_expr(crit_expr)?));
+    }
+    let (lo, hi) = bounds?;
+    Some((conds, lo, hi))
 }
 
 fn sum_matching(
@@ -229,6 +288,8 @@ mod tests {
             "SUMIF(A1:A3, \"South\", B1:B3)",
             "AVERAGEIF(A1:A3, \"South\", B1:B3)",
             "COUNTIF(B1:B3, \">=20\")",
+            "COUNTIFS(A1:A3, \"South\", B1:B3, \">=30\")",
+            "SUMIFS(B1:B3, A1:A3, \"South\", B1:B3, \">=30\")",
         ] {
             assert_eq!(
                 try_eval_table_fast(&table, f)?,

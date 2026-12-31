@@ -6,7 +6,7 @@ use std::path::Path;
 use crate::domain::address::col_to_index;
 use crate::domain::table::{ColumnData, Table};
 use crate::error::{AppError, AppResult};
-use crate::ml::{accuracy, fit_kmeans, fit_logistic, fit_ridge, mae, r2_score, rmse};
+use crate::ml::{accuracy, fit_logistic, fit_ridge, mae, r2_score, rmse};
 use crate::num::npy::{NpyArray, write_npz};
 use crate::num::ops::{corr_matrix, zscore};
 use crate::ops::load_table;
@@ -102,7 +102,7 @@ pub(crate) fn run_ml(args: &[String]) -> AppResult<String> {
     match sub {
         "ols" | "ridge" => ml_linear(&table, sub, &feat_names, (&x, n, d), args),
         "logistic" => ml_logistic(&table, (&x, n, d), args),
-        "kmeans" => ml_kmeans(&x, n, d, req(args, 3, "k")?),
+        "kmeans" => ml_kmeans(&x, n, d, req(args, 3, "k")?, args.get(4..).unwrap_or(&[])),
         other => Err(AppError::InvalidInput(format!(
             "unknown ml subcommand '{other}' (use ols, ridge, logistic, kmeans, bench)"
         ))),
@@ -163,17 +163,27 @@ fn ml_logistic(table: &Table, mat: (&[f64], usize, usize), args: &[String]) -> A
     ))
 }
 
-fn ml_kmeans(x: &[f64], n: usize, d: usize, k_str: &str) -> AppResult<String> {
+fn ml_kmeans(x: &[f64], n: usize, d: usize, k_str: &str, extra: &[String]) -> AppResult<String> {
     let k = k_str
         .parse::<usize>()
         .map_err(|_| AppError::InvalidInput("invalid k".to_owned()))?;
-    let model = fit_kmeans(x, n, d, k, 50)?;
+    let device_arg = if extra.first().map(String::as_str) == Some("--device") {
+        extra.get(1).map_or("auto", String::as_str)
+    } else {
+        "auto"
+    };
+    let use_gpu = match device_arg {
+        "gpu" => true,
+        "cpu" => false,
+        _ => n.saturating_mul(k) >= 65_536 && crate::gpu::gpu_enabled(),
+    };
+    let (model, used) = crate::ml::kmeans::fit_kmeans_device(x, n, d, k, use_gpu)?;
     let mut counts = vec![0_usize; k];
     for label in model.predict(x, n) {
         counts[label] += 1;
     }
     Ok(format!(
-        "kmeans k={k} n={n} inertia={:.4}\n  cluster_sizes: {counts:?}\n",
+        "kmeans k={k} n={n} device={used} inertia={:.4}\n  cluster_sizes: {counts:?}\n",
         model.inertia
     ))
 }
