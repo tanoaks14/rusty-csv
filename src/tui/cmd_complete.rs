@@ -38,9 +38,19 @@ const COMMANDS: &[(&str, &str, &[Slot])] = &[
         &[Slot::Col, Slot::Col],
     ),
     (
+        "crosstab",
+        ":crosstab <row_col> <col_col> <val_col> [sum|avg|count]",
+        &[Slot::Col, Slot::Col, Slot::Col],
+    ),
+    (
         "chart",
         ":chart <label_col> <val_col>",
         &[Slot::Col, Slot::Col],
+    ),
+    (
+        "svgchart",
+        ":svgchart <bar|line|pie> <x_col> <y_col> <file.svg>",
+        &[Slot::Any, Slot::Col, Slot::Col],
     ),
     ("spark", ":spark <col>", &[Slot::Col]),
     ("dedup", ":dedup [col]", &[Slot::Col]),

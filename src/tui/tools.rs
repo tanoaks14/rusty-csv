@@ -12,7 +12,7 @@ use crate::tui::state::TuiApp;
 impl TuiApp {
     /// Dispatch extended power commands entered via `:`.
     pub(crate) fn run_tool_command(&mut self, cmd: &str, args: &[&str]) {
-        if self.tab_command(cmd, args) {
+        if self.tab_command(cmd, args) || self.v3_command(cmd, args) {
             return;
         }
         match cmd {
