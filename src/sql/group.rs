@@ -2,12 +2,15 @@
 
 use std::collections::HashMap;
 
+use std::cmp::Ordering;
+use std::collections::HashSet;
+
 use crate::domain::formula::Value;
 use crate::domain::sheet::{CellEntry, Sheet};
 use crate::error::{AppError, AppResult};
-use crate::formula::SheetResolver;
-use crate::sql::exec::{read_val, resolve_col, val_num, val_text};
-use crate::sql::{SelectItem, SqlAgg, SqlQuery};
+use crate::formula::{SheetResolver, format_value};
+use crate::sql::exec::{read_val, resolve_col, row_matches, val_num, val_text};
+use crate::sql::{SelectItem, SqlAgg, SqlQuery, WhereCond};
 
 type GroupResult = AppResult<(Vec<String>, Vec<Vec<CellEntry>>)>;
 type AggSpec = (SqlAgg, Option<usize>);
@@ -108,7 +111,7 @@ fn map_group_columns(sheet: &Sheet, q: &SqlQuery, grp_cols: &[usize]) -> AppResu
                 col_map.push(Err(agg_idx));
                 agg_idx += 1;
             }
-            SelectItem::Star => {}
+            SelectItem::Star | SelectItem::Expr { .. } | SelectItem::Window(_) => {}
         }
     }
     Ok((headers, col_map))
@@ -159,5 +162,66 @@ fn usize_f64(n: usize) -> f64 {
     #[allow(clippy::cast_precision_loss)]
     {
         n as f64
+    }
+}
+
+pub(super) fn apply_having(
+    headers: &[String],
+    rows: Vec<Vec<CellEntry>>,
+    having: &[WhereCond],
+) -> AppResult<Vec<Vec<CellEntry>>> {
+    let tmp = Sheet::new(headers.to_vec(), rows);
+    let h_res = SheetResolver::new(&tmp);
+    let h_idx: Vec<(usize, &WhereCond)> = having
+        .iter()
+        .map(|w| Ok((resolve_col(&tmp, &w.col)?, w)))
+        .collect::<AppResult<_>>()?;
+    Ok((0..tmp.nrows())
+        .filter(|&r| row_matches(&tmp, &h_res, r, &h_idx))
+        .map(|r| tmp.rows()[r].clone())
+        .collect())
+}
+
+pub(super) fn dedup_rows(rows: &mut Vec<Vec<CellEntry>>) {
+    let mut seen = HashSet::new();
+    rows.retain(|row| {
+        let key: Vec<String> = row
+            .iter()
+            .map(|c| match c {
+                CellEntry::Value(v) => format_value(v),
+                _ => String::new(),
+            })
+            .collect();
+        seen.insert(key)
+    });
+}
+
+pub(super) fn sort_rows(
+    headers: &[String],
+    rows: &mut [Vec<CellEntry>],
+    col: &str,
+    asc: bool,
+) -> AppResult<()> {
+    let ord_idx = headers
+        .iter()
+        .position(|h| h.eq_ignore_ascii_case(col))
+        .ok_or_else(|| AppError::InvalidInput(format!("ORDER BY unknown column '{col}'")))?;
+    rows.sort_by(|a, b| {
+        let ord = cmp_cell(&a[ord_idx], &b[ord_idx]);
+        if asc { ord } else { ord.reverse() }
+    });
+    Ok(())
+}
+
+fn cmp_cell(a: &CellEntry, b: &CellEntry) -> Ordering {
+    match (a, b) {
+        (CellEntry::Value(Value::Number(x)), CellEntry::Value(Value::Number(y))) => x.total_cmp(y),
+        (CellEntry::Value(x), CellEntry::Value(y)) => format_value(x)
+            .to_lowercase()
+            .cmp(&format_value(y).to_lowercase()),
+        (CellEntry::Empty, CellEntry::Empty) => Ordering::Equal,
+        (CellEntry::Empty, _) => Ordering::Less,
+        (_, CellEntry::Empty) => Ordering::Greater,
+        _ => Ordering::Equal,
     }
 }
