@@ -1,5 +1,5 @@
-//! Exhaustive integration matrix covering all 235 built-in Excel functions,
-//! nested combinations, error propagation, dynamic arrays, and cross-sheet refs.
+//! Exhaustive integration matrix covering all 272 built-in Excel functions,
+//! nested combinations, error propagation, dynamic arrays, structured refs, and cross-sheet refs.
 
 use rusty_csv::domain::formula::{FormulaError, Value};
 use rusty_csv::domain::sheet::Sheet;
@@ -273,6 +273,44 @@ const SAMPLES: &[(&str, &str)] = &[
     ("WEEKNUM", "=WEEKNUM(DATE(2026,1,5))"),
     ("WORKDAY", "=WORKDAY(DATE(2026,1,5),5)"),
     ("XMATCH", "=XMATCH(25,C1:C4,-1)"),
+    // Wave 6 parity additions (+37 functions: distributions, financial, paired-array).
+    ("BETA.DIST", "=BETA.DIST(0.5,2,2,TRUE)"),
+    ("BINOM.DIST", "=BINOM.DIST(2,5,0.5,FALSE)"),
+    ("BINOM.DIST.RANGE", "=BINOM.DIST.RANGE(5,0.5,2,3)"),
+    ("CHISQ.DIST", "=CHISQ.DIST(3,2,TRUE)"),
+    ("CHISQ.DIST.RT", "=CHISQ.DIST.RT(3,2)"),
+    ("CUMIPMT", "=CUMIPMT(0.05,12,1000,1,6,0)"),
+    ("CUMPRINC", "=CUMPRINC(0.05,12,1000,1,6,0)"),
+    ("DOLLARDE", "=DOLLARDE(1.02,16)"),
+    ("DOLLARFR", "=DOLLARFR(1.125,16)"),
+    ("EXPON.DIST", "=EXPON.DIST(1,2,TRUE)"),
+    ("F.DIST", "=F.DIST(2,3,4,TRUE)"),
+    ("F.DIST.RT", "=F.DIST.RT(2,3,4)"),
+    ("FACTDOUBLE", "=FACTDOUBLE(6)"),
+    ("FVSCHEDULE", "=FVSCHEDULE(100,C1:C2)"),
+    ("GAMMA", "=GAMMA(5)"),
+    ("GAMMA.DIST", "=GAMMA.DIST(2,3,1,TRUE)"),
+    ("GAMMALN", "=GAMMALN(5)"),
+    ("HYPGEOM.DIST", "=HYPGEOM.DIST(1,2,3,6,FALSE)"),
+    ("IPMT", "=IPMT(0.05,1,12,1000)"),
+    ("LOGNORM.DIST", "=LOGNORM.DIST(1,0,1,TRUE)"),
+    ("LOGNORM.INV", "=LOGNORM.INV(0.5,0,1)"),
+    ("MIRR", "=MIRR(B1:B4,0.1,0.12)"),
+    ("MULTINOMIAL", "=MULTINOMIAL(2,3,4)"),
+    ("NEGBINOM.DIST", "=NEGBINOM.DIST(2,3,0.5,FALSE)"),
+    ("PDURATION", "=PDURATION(0.1,100,200)"),
+    ("POISSON.DIST", "=POISSON.DIST(2,3,FALSE)"),
+    ("PPMT", "=PPMT(0.05,1,12,1000)"),
+    ("RRI", "=RRI(2,100,121)"),
+    ("SUMX2MY2", "=SUMX2MY2(B1:B4,C1:C4)"),
+    ("SUMX2PY2", "=SUMX2PY2(B1:B4,C1:C4)"),
+    ("SUMXMY2", "=SUMXMY2(B1:B4,C1:C4)"),
+    ("T.DIST", "=T.DIST(0,5,TRUE)"),
+    ("T.DIST.2T", "=T.DIST.2T(2,5)"),
+    ("T.DIST.RT", "=T.DIST.RT(2,5)"),
+    ("TRIMMEAN", "=TRIMMEAN(B1:B4,0.5)"),
+    ("WEIBULL.DIST", "=WEIBULL.DIST(2,2,3,TRUE)"),
+    ("XNPV", "=XNPV(0.1,B1:B4,C1:C4)"),
 ];
 
 #[test]
@@ -418,5 +456,42 @@ fn wave5_range_value_assertions() -> AppResult<()> {
         eval_sheet_formula(&sheet, "=VALUETOTEXT(\"hi\",1)")?,
         Value::Text("\"hi\"".to_owned())
     );
+    Ok(())
+}
+
+#[test]
+fn wave6_dist_fin_and_structured_refs() -> AppResult<()> {
+    let mut sheet = sample_sheet()?;
+    assert_eq!(evaluate("GAMMA(5)")?, Value::Number(24.0));
+    assert_eq!(evaluate("FACTDOUBLE(6)")?, Value::Number(48.0));
+    assert_eq!(evaluate("MULTINOMIAL(2,3,4)")?, Value::Number(1260.0));
+    assert_eq!(evaluate("DOLLARDE(1.02,16)")?, Value::Number(1.125));
+    assert_eq!(evaluate("DOLLARFR(1.125,16)")?, Value::Number(1.02));
+    assert_eq!(evaluate("BINOM.DIST.RANGE(5,0.5,0,5)")?, Value::Number(1.0));
+    assert_eq!(evaluate("T.DIST(0,5,TRUE)")?, Value::Number(0.5));
+    assert_eq!(
+        evaluate("ROUND(BETA.DIST(0.5,2,2,TRUE),12)")?,
+        Value::Number(0.5)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=SUMXMY2(B1:B4,C1:C4)")?,
+        Value::Number(350.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=TRIMMEAN(B1:B4,0.5)")?,
+        Value::Number(20.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=SUM(Sales[qty])")?,
+        Value::Number(80.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=SUMIF(Sales[cat],\"North\",Sales[qty])")?,
+        Value::Number(40.0)
+    );
+    sheet.set_input("D1", "=[@qty]*[@price]")?;
+    assert_eq!(eval_sheet_formula(&sheet, "=D1")?, Value::Number(50.0));
+    let rri = eval_sheet_formula(&sheet, "=ROUND(RRI(2,100,121),4)")?;
+    assert_eq!(rri, Value::Number(0.1));
     Ok(())
 }

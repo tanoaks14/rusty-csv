@@ -176,6 +176,16 @@ fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> Token {
             break;
         }
     }
+    // If letters/dots follow digits (e.g. `SUMX2MY2`, `T.DIST.2T`), it is a
+    // function name or identifier — finish consuming it as `Ident`.
+    if !has_col_lock
+        && !has_row_lock
+        && chars
+            .peek()
+            .is_some_and(|c| c.is_ascii_alphabetic() || *c == '.' || *c == '_')
+    {
+        return consume_ident_tail(text, chars);
+    }
     // A token followed immediately by `(` is a function call (e.g. `ATAN2(...)`,
     // `LOG10(...)`), never a cell reference.
     if text.len() > digit_start && (!has_col_lock || digit_start > 1) && chars.peek() != Some(&'(')
@@ -189,6 +199,18 @@ fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> Token {
     } else {
         Token::Ident(text)
     }
+}
+
+fn consume_ident_tail(mut text: String, chars: &mut Peekable<Chars<'_>>) -> Token {
+    while let Some(&c) = chars.peek() {
+        if c.is_ascii_alphanumeric() || c == '.' || c == '_' {
+            text.push(c);
+            chars.next();
+        } else {
+            break;
+        }
+    }
+    Token::Ident(text)
 }
 
 /// Consume a string literal starting at the opening `"`. Doubled quotes `""`

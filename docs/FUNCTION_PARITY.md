@@ -8,8 +8,8 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave | Implemented | Target | Coverage |
 |------|-------------|--------|----------|
 | **Wave 1 (core)** | 36 | 36 | **100%** |
-| **Wave 2–5 (incl. LAMBDA/365/stats/eng)** | 199 | — | — |
-| **Total implemented** | **235** | ~480 Excel total | **~49.0%** |
+| **Wave 2–6 (incl. LAMBDA/365/stats/dists/fin/eng)** | 236 | — | — |
+| **Total implemented** | **272** | ~480 Excel total | **~56.7%** |
 
 > Wave 1 is complete (100%), plus Wave 2 and Wave 3 math, trig, hyperbolic,
 > combinatorics, bitwise, stats, text, date/time, financial (`IRR`, `NPER`,
@@ -83,6 +83,10 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave 5 Regression & Percentiles | `COVARIANCE.P`, `COVARIANCE.S`, `CORREL`, `SLOPE`, `INTERCEPT`, `RSQ`, `STEYX`, `FORECAST`, `FORECAST.LINEAR`, `PERCENTILE.INC`, `PERCENTILE.EXC`, `QUARTILE.EXC`, `PERCENTRANK`, `PERCENTRANK.INC`, `STANDARDIZE`, `FISHER`, `FISHERINV` | `formula::wave5_stats` |
 | Wave 5 Normal Distributions | `NORM.DIST`, `NORM.S.DIST`, `NORM.INV`, `NORM.S.INV`, `CONFIDENCE.NORM` | `formula::wave5_dist` |
 | Wave 5 Eng, Text, Date, Info | `CONVERT`, `ROMAN`, `ARABIC`, `DELTA`, `GESTEP`, `ARRAYTOTEXT`, `VALUETOTEXT`, `WEEKNUM`, `WORKDAY`, `DATEVALUE`, `TIMEVALUE`, `ISERR`, `ISNONTEXT`, `ERROR.TYPE`, `NA` | `formula::wave5_misc` / `wave5_eng` |
+| Wave 6 Discrete & Gamma/Lognorm | `BINOM.DIST`, `BINOM.DIST.RANGE`, `POISSON.DIST`, `HYPGEOM.DIST`, `NEGBINOM.DIST`, `EXPON.DIST`, `WEIBULL.DIST`, `LOGNORM.DIST`, `LOGNORM.INV`, `GAMMA`, `GAMMALN` | `formula::wave6_dist` |
+| Wave 6 Continuous Distributions | `GAMMA.DIST`, `CHISQ.DIST`, `CHISQ.DIST.RT`, `T.DIST`, `T.DIST.2T`, `T.DIST.RT`, `F.DIST`, `F.DIST.RT`, `BETA.DIST` | `formula::wave6_cont` |
+| Wave 6 Financial & Paired-Array | `XNPV`, `MIRR`, `IPMT`, `PPMT`, `CUMIPMT`, `CUMPRINC`, `PDURATION`, `RRI`, `FVSCHEDULE`, `DOLLARDE`, `DOLLARFR`, `SUMX2MY2`, `SUMX2PY2`, `SUMXMY2`, `TRIMMEAN`, `FACTDOUBLE`, `MULTINOMIAL` | `formula::wave6_fin` / `wave6_math` |
+| Structured References | `Table[Col]`, `[Col]`, `[@Col]` (expanded outside string literals before lexing) | `formula::table_ref` |
 
 ## Upcoming Waves
 
