@@ -62,8 +62,14 @@ impl<'a> SheetResolver<'a> {
                 if !self.visiting.borrow_mut().insert((col, row)) {
                     return Some(Value::Error(FormulaError::RefError));
                 }
-                let result =
-                    evaluate_with(src, self).unwrap_or(Value::Error(FormulaError::ValueError));
+                let expanded = crate::formula::table_ref::expand_structured_refs(
+                    src,
+                    self.sheet.headers(),
+                    self.sheet.nrows(),
+                    Some(row),
+                );
+                let result = evaluate_with(&expanded, self)
+                    .unwrap_or(Value::Error(FormulaError::ValueError));
                 self.visiting.borrow_mut().remove(&(col, row));
                 result
             }
@@ -88,8 +94,14 @@ impl Resolver for SheetResolver<'_> {
 /// Evaluate a standalone formula expression against a live [`Sheet`].
 pub fn eval_sheet_formula(sheet: &Sheet, src: &str) -> AppResult<Value> {
     let trimmed = src.trim().strip_prefix('=').unwrap_or(src.trim());
+    let expanded = crate::formula::table_ref::expand_structured_refs(
+        trimmed,
+        sheet.headers(),
+        sheet.nrows(),
+        None,
+    );
     let resolver = SheetResolver::new(sheet);
-    let tokens = lexer::lex(trimmed)?;
+    let tokens = lexer::lex(&expanded)?;
     let expr = parser::parse(&tokens)?;
     Ok(crate::formula::evaluator::eval_with(&expr, &resolver))
 }

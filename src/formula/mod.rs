@@ -25,6 +25,7 @@ mod sheet_eval;
 pub mod sheet_ref;
 pub mod shift;
 pub mod spill;
+mod table_ref;
 mod table_resolver;
 mod wave1;
 mod wave2;
