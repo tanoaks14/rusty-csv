@@ -67,7 +67,7 @@ pub fn read_xlsx_workbook_bytes(bytes: &[u8]) -> AppResult<Workbook> {
     wb.ok_or_else(|| AppError::Storage("missing xl/worksheets/sheet1.xml".to_owned()))
 }
 
-fn read_capped(path: &Path) -> AppResult<Vec<u8>> {
+pub(crate) fn read_capped(path: &Path) -> AppResult<Vec<u8>> {
     let meta = fs::metadata(path)?;
     if meta.len() > MAX_XLSX_BYTES {
         return Err(AppError::InvalidInput(format!(
@@ -221,21 +221,25 @@ fn decode_cell(cell_type: &str, body: &str, shared: &[String]) -> CellEntry {
     }
 }
 
-fn between_tag<'a>(xml: &'a str, tag: &str) -> Option<(&'a str, &'a str)> {
+pub(crate) fn between_tag<'a>(xml: &'a str, tag: &str) -> Option<(&'a str, &'a str)> {
     let open = format!("<{tag}");
     let close = format!("</{tag}>");
-    let start = xml.find(&open)?;
-    let after_open = &xml[start + open.len()..];
-    let gt = after_open.find('>')?;
-    if !after_open.starts_with('>') && !after_open.starts_with(' ') {
-        return None;
+    let mut search = xml;
+    while let Some(start) = search.find(&open) {
+        let after_open = &search[start + open.len()..];
+        if !after_open.starts_with('>') && !after_open.starts_with(' ') {
+            search = after_open;
+            continue;
+        }
+        let gt = after_open.find('>')?;
+        let body = &after_open[gt + 1..];
+        let end = body.find(&close)?;
+        return Some((&body[..end], &body[end + close.len()..]));
     }
-    let body = &after_open[gt + 1..];
-    let end = body.find(&close)?;
-    Some((&body[..end], &body[end + close.len()..]))
+    None
 }
 
-fn attr_value<'a>(attrs: &'a str, name: &str) -> Option<&'a str> {
+pub(crate) fn attr_value<'a>(attrs: &'a str, name: &str) -> Option<&'a str> {
     let pat = format!("{name}=\"");
     let start = attrs.find(&pat)? + pat.len();
     let rest = &attrs[start..];
@@ -243,7 +247,7 @@ fn attr_value<'a>(attrs: &'a str, name: &str) -> Option<&'a str> {
     Some(&rest[..end])
 }
 
-fn xml_unescape(input: &str) -> String {
+pub(crate) fn xml_unescape(input: &str) -> String {
     input
         .replace("&lt;", "<")
         .replace("&gt;", ">")

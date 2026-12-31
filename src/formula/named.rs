@@ -39,6 +39,11 @@ impl NamedRanges {
             .map(String::as_str)
     }
 
+    /// Iterate over all `(NAME, target)` definitions.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.entries.iter().map(|(k, v)| (k.as_str(), v.as_str()))
+    }
+
     /// Expand defined names outside string literals and function calls.
     pub fn expand(&self, src: &str) -> String {
         if self.entries.is_empty() {

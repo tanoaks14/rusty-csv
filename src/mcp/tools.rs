@@ -1,4 +1,4 @@
-//! MCP tool registry and execution handlers (39 agent-ready spreadsheet tools).
+//! MCP tool registry and execution handlers (41 agent-ready spreadsheet tools).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -21,7 +21,7 @@ use crate::quality::{format_profile, profile_sheet};
 use crate::recipe::fill_down;
 use crate::solver::goal_seek;
 
-/// Static JSON list of all 39 MCP tool descriptors returned by `tools/list`.
+/// Static JSON list of all 41 MCP tool descriptors returned by `tools/list`.
 pub(crate) fn tools_list_json() -> &'static str {
     r#"{"tools":[
 {"name":"sheet_info","description":"Return sheet dimensions, headers, types, and numeric summary stats.","inputSchema":{"type":"object","properties":{}}},
@@ -62,6 +62,8 @@ pub(crate) fn tools_list_json() -> &'static str {
 {"name":"paged_read","description":"Stream a bounded row window from a huge CSV inside base_dir using a sparse byte-offset checkpoint index.","inputSchema":{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"}},"required":["path"]}},
 {"name":"solve_model","description":"Multi-variable constrained Solver (max, min, or val:N) over Excel formulas with semicolon-separated constraints.","inputSchema":{"type":"object","properties":{"objective_cell":{"type":"string"},"goal":{"type":"string"},"var_cells":{"type":"string"},"constraints":{"type":"string"}},"required":["objective_cell","goal","var_cells"]}},
 {"name":"data_table","description":"Build a 1D or 2D What-If sensitivity Data Table evaluating formula_cell over row/col sweeps.","inputSchema":{"type":"object","properties":{"formula_cell":{"type":"string"},"row_cell":{"type":"string"},"row_values":{"type":"string"},"col_cell":{"type":"string"},"col_values":{"type":"string"}},"required":["formula_cell","row_cell","row_values"]}},
+{"name":"xlsx_inspect_meta","description":"Inspect named ranges, merged cells, cell comments, and style size in an .xlsx file inside base_dir.","inputSchema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}},
+{"name":"xlsx_export_rich","description":"Export the active sheet to .xlsx inside base_dir with named ranges, merged cells, and cell comments.","inputSchema":{"type":"object","properties":{"path":{"type":"string"},"named_ranges":{"type":"string"},"merges":{"type":"string"},"comments":{"type":"string"}},"required":["path"]}},
 {"name":"export_sheet","description":"Save evaluated sheet as .csv, .rcf, .xlsx, .json, .tsv, or .html.","inputSchema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}
 ]}"#
 }
