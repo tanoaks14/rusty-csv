@@ -71,6 +71,7 @@ fn eval_call(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Value {
         .or_else(|| crate::formula::wave5_stats::try_eval(name, args, resolver))
         .or_else(|| crate::formula::wave5_misc::try_eval(name, args, resolver))
         .or_else(|| crate::formula::wave6_fin::try_eval(name, args, resolver))
+        .or_else(|| crate::formula::wave8_db::try_eval(name, args, resolver))
         .or_else(|| wave1::try_eval(name, args, resolver))
         .or_else(|| dynamic::try_eval(name, args, resolver))
         .or_else(|| wave2_ext::try_eval(name, args, resolver))
