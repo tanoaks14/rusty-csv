@@ -64,7 +64,7 @@ pub fn handle_message(state: &mut McpState, line: &str) -> Option<String> {
             env!("CARGO_PKG_VERSION")
         ),
         "ping" => "{}".to_owned(),
-        "tools/list" => tools::tools_list_json().to_owned(),
+        "tools/list" => tools::tools_list_json().replace('\n', ""),
         "tools/call" => handle_tool_call(state, trimmed),
         other => {
             let msg = json_escape(&format!("method not found: {other}"));
@@ -158,6 +158,7 @@ mod tests {
         .unwrap_or_default();
         assert!(list.contains("eval_formula"));
         assert!(list.contains("goal_seek"));
+        assert!(!list.contains('\n'));
 
         let eval = handle_message(
             &mut state,
