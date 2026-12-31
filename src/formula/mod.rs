@@ -27,6 +27,10 @@ mod wave1;
 mod wave2;
 mod wave2_ext;
 mod wave2_math_fin;
+mod wave3_fin_logic;
+mod wave3_math;
+mod wave3_stats;
+mod wave3_text_date;
 
 use crate::domain::formula::Value;
 use crate::error::AppResult;
