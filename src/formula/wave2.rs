@@ -14,7 +14,7 @@ pub(crate) fn call(name: &str, args: &[Value]) -> Option<Value> {
         "PERCENTILE" => Some(percentile_of(args)),
         "LARGE" => Some(kth_of(args, true)),
         "SMALL" => Some(kth_of(args, false)),
-        "RANK" => Some(rank_of(args)),
+        "RANK" | "RANK.EQ" => Some(rank_of(args)),
         "FIND" => Some(find_of(args, true)),
         "SEARCH" => Some(find_of(args, false)),
         "PROPER" => Some(proper_of(args)),

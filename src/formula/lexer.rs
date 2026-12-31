@@ -172,7 +172,10 @@ fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> Token {
             break;
         }
     }
-    if text.len() > digit_start && (!has_col_lock || digit_start > 1) {
+    // A token followed immediately by `(` is a function call (e.g. `ATAN2(...)`,
+    // `LOG10(...)`), never a cell reference.
+    if text.len() > digit_start && (!has_col_lock || digit_start > 1) && chars.peek() != Some(&'(')
+    {
         return Token::CellRef(text);
     }
     if text.eq_ignore_ascii_case("TRUE") {

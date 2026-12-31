@@ -8,8 +8,8 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave | Implemented | Target | Coverage |
 |------|-------------|--------|----------|
 | **Wave 1 (core)** | 36 | 36 | **100%** |
-| **Wave 2 + Wave 3 (incl. dotted aliases)** | 133 | — | — |
-| **Total implemented** | **169** | ~480 Excel total | **~35.2%** |
+| **Wave 2 + Wave 3 (incl. dotted aliases)** | 136 | — | — |
+| **Total implemented** | **172** | ~480 Excel total | **~35.8%** |
 
 > Wave 1 is complete (100%), plus Wave 2 and Wave 3 math, trig, hyperbolic,
 > combinatorics, bitwise, stats, text, date/time, financial (`IRR`, `NPER`,
@@ -76,7 +76,7 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave 3 Math/Trig/Bitwise | `PI`, `RADIANS`, `DEGREES`, `ASIN`, `ACOS`, `ATAN`, `ATAN2`, `SINH`, `COSH`, `TANH`, `LOG`, `CEILING`, `CEILING.MATH`, `MROUND`, `EVEN`, `ODD`, `QUOTIENT`, `COMBIN`, `PERMUT`, `BITAND`, `BITOR`, `BITXOR`, `BASE` | `formula::wave3_math` |
 | Wave 3 Stats | `PRODUCT`, `GEOMEAN`, `HARMEAN`, `AVEDEV`, `DEVSQ`, `STDEVP`, `STDEV.P`, `STDEV.S`, `VARP`, `VAR.P`, `VAR.S`, `SKEW`, `KURT`, `MODE`, `MODE.SNGL`, `QUARTILE`, `QUARTILE.INC`, `COUNTBLANK`, `AVERAGEA`, `MAXA`, `MINA`, `SUMPRODUCT` | `formula::wave3_stats` |
 | Wave 3 Text/Date | `EXACT`, `REPLACE`, `CHAR`, `UNICHAR`, `CODE`, `UNICODE`, `T`, `N`, `DOLLAR`, `FIXED`, `NUMBERVALUE`, `HOUR`, `MINUTE`, `SECOND`, `TIME`, `NETWORKDAYS`, `DATEDIF`, `ISOWEEKNUM` | `formula::wave3_text_date` |
-| Wave 3 Financial/Logic/Info | `IRR`, `NPER`, `RATE`, `EFFECT`, `NOMINAL`, `DDB`, `SYD`, `CHOOSE`, `TYPE`, `ISEVEN`, `ISODD`, `ISLOGICAL` | `formula::wave3_fin_logic` |
+| Wave 3 Financial/Logic/Info | `IRR`, `XIRR`, `NPER`, `RATE`, `EFFECT`, `NOMINAL`, `DDB`, `SYD`, `CHOOSE`, `TYPE`, `ISEVEN`, `ISODD`, `ISLOGICAL`, `RANK.EQ`, `TEXTSPLIT` | `formula::wave3_fin_logic` / `wave2` |
 
 ## Upcoming Waves
 
