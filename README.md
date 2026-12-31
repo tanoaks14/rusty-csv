@@ -72,8 +72,8 @@ rusty-csv tui examples/demo.csv
 
 Key highlights:
 - **Mouse + keyboard:** click cells, double-click to edit, click headers to sort, scroll wheel, bracketed paste
-- **Excel muscle memory:** `Enter`/`F2`/`e`/`i` edit, `=` formula with `Tab` autocomplete (175 functions), `Shift+Arrows` range select with live `SEL n/sum/avg`, `Ctrl+C`/`Ctrl+V` relative formula paste (+ `wl-copy`/`wl-paste`, `xclip`, `pbcopy`/`pbpaste` OS clipboard)
-- **Fast exploration:** `p` instant multi-agg Pivot tab (`Alt+1..9` switches tabs), `Space` toggle quick-filter on active cell value, `f` fill-down to bottom row, `Ctrl+P` / `:` command mode with live `Tab` autocomplete for commands & column names
+- **Excel muscle memory:** `Enter`/`F2`/`e`/`i` edit, `=` formula with `Tab` autocomplete (360 functions), `Shift+Arrows` range select with live `SEL n/sum/avg`, `Ctrl+C`/`Ctrl+V` relative formula paste (+ `wl-copy`/`wl-paste`, `xclip`, `pbcopy`/`pbpaste` OS clipboard)
+- **Fast exploration:** `p` instant multi-agg Pivot tab (`Alt+1..9` switches tabs), `Space` toggle quick-filter on active cell value, `f` fill-down to bottom row, `Ctrl+P` / `:` command mode with live `Tab` autocomplete for commands & column names (`:crosstab`, `:svgchart`, `:xlsxchart`)
 - **AI & auditing:** `:clean` interactive `y`/`n`/`a`/`q` diff review, `:diagnose`, `:explain`, `:ask <q>`, `:ollama [model] <q>`, `:quality`, `:cf`, `:fmt`, `:freeze`, `:goalseek`, `:recipe`
 
 ### CLI
@@ -90,6 +90,7 @@ rusty-csv join left.csv right.csv id --how left
 rusty-csv svgchart examples/demo.csv pie region qty > pie.svg
 rusty-csv svgchart examples/demo.csv line region qty > line.svg
 rusty-csv svgchart examples/demo.csv scatter qty unit_price > scatter.svg
+rusty-csv xlsxchart examples/demo.csv region qty chart.xlsx --kind col
 rusty-csv export examples/demo.csv html --chart region qty > report.html
 rusty-csv np corr examples/demo.csv qty,unit_price,discount
 rusty-csv np export-npz examples/demo.csv demo.npz
@@ -104,7 +105,7 @@ rusty-csv goalseek model.csv A1 B1 100
 
 ### MCP Server (Agent-Driven)
 
-Starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing 13 spreadsheet tools (`sheet_info`, `read_range`, `set_cell`, `eval_formula`, `fill_down`, `sort_sheet`, `filter_rows`, `pivot_table`, `data_quality`, `ai_clean_suggestions`, `diagnose_cell`, `goal_seek`, `export_sheet`):
+Starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing 15 spreadsheet tools (`sheet_info`, `read_range`, `set_cell`, `eval_formula`, `list_functions`, `fill_down`, `sort_sheet`, `filter_rows`, `pivot_table`, `crosstab`, `data_quality`, `ai_clean_suggestions`, `diagnose_cell`, `goal_seek`, `export_sheet`) with a canonicalized path-traversal guard on `export_sheet`:
 
 ```json
 {
@@ -119,7 +120,7 @@ Starts a zero-dependency stdio JSON-RPC 2.0 MCP server exposing 13 spreadsheet t
 
 ## Current Limitations
 
-- **`.xlsx` fidelity:** exports bold shaded headers, thin borders, frozen header row, auto-sized column widths, and row-shifted formulas (`xl/styles.xml`); reads stored (method 0) & DEFLATE (method 8) multi-sheet workbooks. Does not preserve arbitrary Excel themes, pivot caches, or embedded `.xlsx` charts.
+- **`.xlsx` fidelity:** exports bold shaded headers, thin borders, frozen header row, auto-sized column widths, row-shifted formulas (`xl/styles.xml`), and native OOXML `DrawingML` embedded `col`/`bar`/`line`/`pie` charts via `xlsxchart`; reads stored (method 0) & DEFLATE (method 8) multi-sheet workbooks. Does not preserve arbitrary Excel themes or pivot caches.
 - **Function coverage:** 360 of ~480 Excel functions (~75.0%; specialized cube/web/RTD/legacy functions not yet implemented).
 - **UI / collaboration:** TUI + CLI + MCP only (no web/desktop GUI, VBA macros, or real-time multi-user co-editing).
 
