@@ -135,23 +135,34 @@ pub fn pivot_sum(sheet: &Sheet, group_col: &str, value_col: &str) -> AppResult<S
 /// Export an evaluated `sheet` as tab-separated values (TSV).
 pub fn sheet_to_tsv(sheet: &Sheet) -> String {
     let matrix = eval_sheet_all(sheet);
-    let mut out = sheet
-        .headers()
-        .iter()
-        .map(|h| h.replace(['\t', '\r', '\n'], " "))
-        .collect::<Vec<_>>()
-        .join("\t");
+    let mut out = String::new();
+    for (idx, h) in sheet.headers().iter().enumerate() {
+        if idx > 0 {
+            out.push('\t');
+        }
+        push_tsv_field(&mut out, h);
+    }
     out.push('\n');
     for row in &matrix {
-        let line = row
-            .iter()
-            .map(|v| format_value(v).replace(['\t', '\r', '\n'], " "))
-            .collect::<Vec<_>>()
-            .join("\t");
-        out.push_str(&line);
+        for (idx, val) in row.iter().enumerate() {
+            if idx > 0 {
+                out.push('\t');
+            }
+            push_tsv_field(&mut out, &format_value(val));
+        }
         out.push('\n');
     }
     out
+}
+
+fn push_tsv_field(out: &mut String, s: &str) {
+    for ch in s.chars() {
+        out.push(if matches!(ch, '\t' | '\r' | '\n') {
+            ' '
+        } else {
+            ch
+        });
+    }
 }
 
 /// Export an evaluated `sheet` as a formatted JSON array of row objects.

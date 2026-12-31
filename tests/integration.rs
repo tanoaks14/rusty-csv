@@ -2,7 +2,7 @@
 //!
 //! Temp files are deterministic per test tag + process id and cleaned up.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use rusty_csv::domain::cell::ColumnType;
 use rusty_csv::domain::schema::{ColumnDef, Schema};
@@ -54,11 +54,6 @@ fn temp_path(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!("rusty-csv-it-{tag}-{}.rcf", std::process::id()))
 }
 
-fn cleanup(path: &Path) {
-    // Best-effort temp cleanup; removing a missing temp file is harmless.
-    let _ = std::fs::remove_file(path);
-}
-
 struct TempFile(std::path::PathBuf);
 
 impl Drop for TempFile {
@@ -84,10 +79,9 @@ fn single_row_round_trip() -> AppResult<()> {
         kind: ColumnType::Int,
     }])?;
     let table = Table::new(schema, vec![ColumnData::Int(vec![-42])])?;
-    let path = temp_path("single");
-    writer::write_table(&path, &table)?;
-    let read_back = reader::read_table(&path)?;
-    cleanup(&path);
+    let guard = TempFile(temp_path("single"));
+    writer::write_table(&guard.0, &table)?;
+    let read_back = reader::read_table(&guard.0)?;
     assert_eq!(read_back, table);
     Ok(())
 }
@@ -113,10 +107,9 @@ fn large_table_round_trip_smoke() -> AppResult<()> {
             ColumnData::Text((0..n).map(|i| format!("row-{i}")).collect()),
         ],
     )?;
-    let path = temp_path("large");
-    writer::write_table(&path, &table)?;
-    let read_back = reader::read_table(&path)?;
-    cleanup(&path);
+    let guard = TempFile(temp_path("large"));
+    writer::write_table(&guard.0, &table)?;
+    let read_back = reader::read_table(&guard.0)?;
     assert_eq!(read_back.nrows(), n);
     assert_eq!(read_back, table);
     Ok(())
@@ -124,22 +117,20 @@ fn large_table_round_trip_smoke() -> AppResult<()> {
 
 #[test]
 fn rejects_non_rcf_file() -> AppResult<()> {
-    let path = temp_path("badmagic");
-    std::fs::write(&path, b"NOTANRCFFILE")?;
-    let res = reader::read_table(&path);
-    cleanup(&path);
+    let guard = TempFile(temp_path("badmagic"));
+    std::fs::write(&guard.0, b"NOTANRCFFILE")?;
+    let res = reader::read_table(&guard.0);
     assert!(matches!(res, Err(AppError::Storage(_))));
     Ok(())
 }
 
 #[test]
 fn rejects_unsupported_version() -> AppResult<()> {
-    let path = temp_path("badversion");
+    let guard = TempFile(temp_path("badversion"));
     let mut bytes = b"RCF1".to_vec();
     bytes.extend_from_slice(&2u16.to_le_bytes());
-    std::fs::write(&path, &bytes)?;
-    let res = reader::read_table(&path);
-    cleanup(&path);
+    std::fs::write(&guard.0, &bytes)?;
+    let res = reader::read_table(&guard.0);
     assert!(matches!(res, Err(AppError::Storage(_))));
     Ok(())
 }
@@ -147,12 +138,11 @@ fn rejects_unsupported_version() -> AppResult<()> {
 #[test]
 fn rejects_truncated_file() -> AppResult<()> {
     let table = sample_table()?;
-    let path = temp_path("truncated");
-    writer::write_table(&path, &table)?;
-    let full = std::fs::read(&path)?;
-    std::fs::write(&path, &full[..full.len() / 2])?;
-    let res = reader::read_table(&path);
-    cleanup(&path);
+    let guard = TempFile(temp_path("truncated"));
+    writer::write_table(&guard.0, &table)?;
+    let full = std::fs::read(&guard.0)?;
+    std::fs::write(&guard.0, &full[..full.len() / 2])?;
+    let res = reader::read_table(&guard.0);
     assert!(matches!(res, Err(AppError::Storage(_))));
     Ok(())
 }
@@ -168,10 +158,9 @@ fn zone_maps_split_large_column_into_chunks() -> AppResult<()> {
         kind: ColumnType::Int,
     }])?;
     let table = Table::new(schema, vec![ColumnData::Int(values)])?;
-    let path = temp_path("zonemaps");
-    writer::write_table(&path, &table)?;
-    let zone_maps = reader::read_zone_maps(&path)?;
-    cleanup(&path);
+    let guard = TempFile(temp_path("zonemaps"));
+    writer::write_table(&guard.0, &table)?;
+    let zone_maps = reader::read_zone_maps(&guard.0)?;
 
     let chunk = i64::try_from(CHUNK_SIZE).map_err(|e| AppError::Storage(e.to_string()))?;
     assert_eq!(zone_maps.len(), 1, "one column");
@@ -188,10 +177,9 @@ fn zone_maps_split_large_column_into_chunks() -> AppResult<()> {
 fn zone_maps_match_column_types() -> AppResult<()> {
     // Zone-map bounds must carry the column's own type tag, not Int by default.
     let table = sample_table()?;
-    let path = temp_path("zonemaps-types");
-    writer::write_table(&path, &table)?;
-    let zone_maps = reader::read_zone_maps(&path)?;
-    cleanup(&path);
+    let guard = TempFile(temp_path("zonemaps-types"));
+    writer::write_table(&guard.0, &table)?;
+    let zone_maps = reader::read_zone_maps(&guard.0)?;
 
     // id (Int), label (Text), active (Bool), score (Float), epoch_day (Date).
     assert!(matches!(zone_maps[0][0].min, Bound::Int(1)));
@@ -202,14 +190,6 @@ fn zone_maps_match_column_types() -> AppResult<()> {
     Ok(())
 }
 
-struct TempGuard(std::path::PathBuf);
-
-impl Drop for TempGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
-
 #[test]
 fn cli_end_to_end_csv_formula_convert_pipeline() -> AppResult<()> {
     use rusty_csv::cli::{parse_args, run_command};
@@ -217,9 +197,9 @@ fn cli_end_to_end_csv_formula_convert_pipeline() -> AppResult<()> {
     let csv_path = temp_path("pipeline-in").with_extension("csv");
     let rcf_path = temp_path("pipeline-mid").with_extension("rcf");
     let out_csv = temp_path("pipeline-out").with_extension("csv");
-    let _g1 = TempGuard(csv_path.clone());
-    let _g2 = TempGuard(rcf_path.clone());
-    let _g3 = TempGuard(out_csv.clone());
+    let _g1 = TempFile(csv_path.clone());
+    let _g2 = TempFile(rcf_path.clone());
+    let _g3 = TempFile(out_csv.clone());
 
     std::fs::write(
         &csv_path,
