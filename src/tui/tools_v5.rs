@@ -17,18 +17,95 @@ impl TuiApp {
             || self.v5_command(cmd, args)
     }
 
-    /// Dispatch `v1.0.0` data-science and column-editing commands.
+    /// Dispatch `v1.0.0`/`v1.1.0` data-science, plotting, and column-editing commands.
     pub(crate) fn v5_command(&mut self, cmd: &str, args: &[&str]) -> bool {
         match cmd {
             "eda" => self.tool_eda(),
             "freq" => self.tool_freq(args),
             "rolling" => self.tool_rolling(args),
+            "plot" => self.tool_plot(args),
+            "automl" => self.tool_automl(args),
             "insertcol" => self.tool_insertcol(args),
             "delcol" => self.tool_delcol(args),
             "renamecol" => self.tool_renamecol(args),
             _ => return false,
         }
         true
+    }
+
+    fn tool_plot(&mut self, args: &[&str]) {
+        let (Some(&kind), Some(&col1)) = (args.first(), args.get(1)) else {
+            "Usage: :plot <line|scatter|box|bar> <col1> [col2]".clone_into(&mut self.status);
+            return;
+        };
+        let res = match kind.to_ascii_lowercase().as_str() {
+            "line" => column_numbers(&self.sheet, col1)
+                .and_then(|v| crate::braille::render_braille_line(&format!("Line: {col1}"), &v)),
+            "box" => column_numbers(&self.sheet, col1)
+                .and_then(|v| crate::braille::render_braille_box(&format!("Box: {col1}"), &v)),
+            "scatter" => {
+                let Some(&col2) = args.get(2) else {
+                    "Usage: :plot scatter <x_col> <y_col>".clone_into(&mut self.status);
+                    return;
+                };
+                column_numbers(&self.sheet, col1).and_then(|xs| {
+                    column_numbers(&self.sheet, col2).and_then(|ys| {
+                        crate::braille::render_braille_scatter(
+                            &format!("Scatter: {col2} vs {col1}"),
+                            &xs,
+                            &ys,
+                        )
+                    })
+                })
+            }
+            "bar" => value_counts(&self.sheet, col1, 12).and_then(|(_, items)| {
+                let pairs: Vec<(String, f64)> = items
+                    .into_iter()
+                    .map(|i| {
+                        (
+                            i.value,
+                            f64::from(u32::try_from(i.count).unwrap_or(u32::MAX)),
+                        )
+                    })
+                    .collect();
+                crate::braille::render_braille_bar(&format!("Bar: {col1}"), &pairs)
+            }),
+            other => {
+                self.status = format!("Unknown plot kind '{other}' (use line, scatter, box, bar)");
+                return;
+            }
+        };
+        match res {
+            Ok(chart) => self.show_modal("Braille Chart", chart),
+            Err(err) => self.status = format!("Plot error: {err}"),
+        }
+    }
+
+    fn tool_automl(&mut self, args: &[&str]) {
+        let Some(&target) = args.first() else {
+            "Usage: :automl <target_col> [f1,f2,...]".clone_into(&mut self.status);
+            return;
+        };
+        let feats: Option<Vec<&str>> = args.get(1).map(|s| {
+            s.split(',')
+                .map(str::trim)
+                .filter(|f| !f.is_empty())
+                .collect()
+        });
+        match crate::ml::automl::run_automl(&self.sheet, target, feats.as_deref()) {
+            Ok(rep) => {
+                let best = rep
+                    .leaderboard
+                    .first()
+                    .map_or_else(String::new, |m| format!("{} R²={:.4}", m.name, m.r2));
+                self.show_modal(
+                    "AutoML Leaderboard",
+                    crate::ml::automl::format_automl_report(&rep),
+                );
+                self.status = format!("AutoML winner: {best}");
+            }
+            Err(err) => self.status = format!("AutoML error: {err}"),
+        }
     }
 
     fn tool_eda(&mut self) {

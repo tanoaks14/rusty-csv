@@ -1,6 +1,8 @@
 //! Classical CPU machine-learning primitives: preprocessing, metrics,
 //! OLS/Ridge linear regression, Logistic Regression, and K-Means clustering.
 
+pub mod automl;
+pub mod gbdt;
 pub mod kmeans;
 pub mod models;
 pub mod timeseries;

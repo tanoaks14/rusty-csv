@@ -3,6 +3,8 @@ pub mod analytics;
 mod analytics_eda;
 pub mod analytics_ext;
 pub mod analytics_v1;
+pub mod braille;
+mod braille_canvas;
 pub mod chart;
 mod chart_svg;
 pub mod chart_types;

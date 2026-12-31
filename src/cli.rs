@@ -78,7 +78,7 @@ USAGE:
   rusty-csv profile <file>
   rusty-csv recipe <file> <script.recipe>
   rusty-csv ai <explain|clean|ask> ...
-  rusty-csv <sql|anomaly|forecast|pca|hist|eda|freq|rolling> ...
+  rusty-csv <sql|anomaly|forecast|pca|hist|eda|freq|rolling|plot|automl> ...
   rusty-csv help
 
 OPERATORS: = != > >= < <= contains
@@ -149,9 +149,8 @@ pub fn run_command(cmd: &Command) -> AppResult<String> {
             "np" => crate::cli_ml::run_np(args),
             "ml" => crate::cli_ml::run_ml(args),
             "join" | "crosstab" | "svgchart" | "xlsxchart" => crate::cli_v3::run_v3(cmd, args),
-            "sql" | "anomaly" | "forecast" | "pca" | "hist" | "eda" | "freq" | "rolling" => {
-                crate::cli_v4::run_v4(cmd, args)
-            }
+            "sql" | "anomaly" | "forecast" | "pca" | "hist" | "eda" | "freq" | "rolling"
+            | "plot" | "automl" => crate::cli_v4::run_v4(cmd, args),
             _ => crate::cli_extra::run_extra(cmd, args),
         },
         Command::Filter { .. } | Command::Sort { .. } => run_transform(cmd),

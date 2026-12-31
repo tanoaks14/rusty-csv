@@ -363,4 +363,29 @@ mod tests {
         );
         Ok(())
     }
+
+    #[test]
+    fn mcp_v6_braille_plot_and_automl() -> AppResult<()> {
+        let mut sheet = Sheet::new(vec!["x".into(), "y".into()], vec![]);
+        for i in 0..30_usize {
+            let fi = f64::from(u32::try_from(i).unwrap_or(0));
+            sheet.set_input(&format!("A{}", i + 1), &format!("{fi:.1}"))?;
+            sheet.set_input(&format!("B{}", i + 1), &format!("{:.1}", fi * fi))?;
+        }
+        let mut st = McpState::new(sheet);
+        assert!(
+            call_mcp(&mut st, "braille_plot", r#"{"kind":"line","x_col":"x"}"#).contains("n=30")
+        );
+        assert!(
+            call_mcp(
+                &mut st,
+                "braille_plot",
+                r#"{"kind":"scatter","x_col":"x","y_col":"y"}"#
+            )
+            .contains("R²=")
+        );
+        let aml = call_mcp(&mut st, "ml_automl", r#"{"target_col":"y"}"#);
+        assert!(aml.contains("AutoML Leaderboard") && aml.contains("GBDT"));
+        Ok(())
+    }
 }

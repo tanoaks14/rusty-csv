@@ -112,6 +112,12 @@ const COMMANDS: &[(&str, &str, &[Slot])] = &[
     ("insertcol", ":insertcol [name]", &[]),
     ("delcol", ":delcol [col]", &[Slot::Col]),
     ("renamecol", ":renamecol <old> <new>", &[Slot::Col]),
+    (
+        "plot",
+        ":plot <line|scatter|box|bar> <col1> [col2]",
+        &[Slot::PlotKind, Slot::Col, Slot::Col],
+    ),
+    ("automl", ":automl <target_col> [f1,f2,...]", &[Slot::Col]),
     ("help", ":help", &[]),
 ];
 
@@ -126,6 +132,7 @@ enum Slot {
     Color,
     XlsxKind,
     RowPos,
+    PlotKind,
     Any,
 }
 
@@ -241,6 +248,7 @@ fn slot_candidates(slot: Slot, prefix: &str, headers: &[String]) -> Vec<String> 
         Slot::Color => filter_static(&["green", "red", "yellow", "blue"], &low),
         Slot::XlsxKind => filter_static(&["col", "bar", "line", "pie"], &low),
         Slot::RowPos => filter_static(&["top", "mid", "bottom"], &low),
+        Slot::PlotKind => filter_static(&["line", "scatter", "box", "bar"], &low),
         Slot::Any => Vec::new(),
     }
 }
