@@ -55,7 +55,7 @@ pub fn build_workbook_xlsx_bytes(wb: &Workbook) -> AppResult<Vec<u8>> {
     build_stored_zip(&files)
 }
 
-fn content_types_xml(sheet_count: usize) -> Vec<u8> {
+pub(crate) fn content_types_xml(sheet_count: usize) -> Vec<u8> {
     let mut s = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
 <Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
@@ -74,7 +74,7 @@ fn content_types_xml(sheet_count: usize) -> Vec<u8> {
     s.into_bytes()
 }
 
-fn root_rels_xml() -> Vec<u8> {
+pub(crate) fn root_rels_xml() -> Vec<u8> {
     b"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
 <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
 <Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>\
@@ -82,7 +82,7 @@ fn root_rels_xml() -> Vec<u8> {
         .to_vec()
 }
 
-fn workbook_xml(wb: &Workbook) -> Vec<u8> {
+pub(crate) fn workbook_xml(wb: &Workbook) -> Vec<u8> {
     let mut s = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
 <workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" \
@@ -100,7 +100,7 @@ xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">
     s.into_bytes()
 }
 
-fn workbook_rels_xml(sheet_count: usize) -> Vec<u8> {
+pub(crate) fn workbook_rels_xml(sheet_count: usize) -> Vec<u8> {
     let mut s = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
 <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
@@ -120,7 +120,7 @@ fn workbook_rels_xml(sheet_count: usize) -> Vec<u8> {
     s.into_bytes()
 }
 
-fn worksheet_xml(sheet: &Sheet) -> Vec<u8> {
+pub(crate) fn worksheet_xml(sheet: &Sheet) -> Vec<u8> {
     let matrix = eval_sheet_all(sheet);
     let mut s = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
@@ -200,7 +200,7 @@ fn write_cell_xml(out: &mut String, cell_ref: &str, val: &Value, formula: Option
     }
 }
 
-fn xml_escape(input: &str) -> String {
+pub(crate) fn xml_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
         match ch {

@@ -1,15 +1,16 @@
 //! Zero-dependency stdio JSON-RPC 2.0 MCP server for agent-driven spreadsheets.
 //!
-//! Launch via `rusty-csv mcp <file.csv|file.rcf>`. Exposes 13 tools covering
+//! Launch via `rusty-csv mcp <file.csv|file.rcf>`. Exposes 15 tools covering
 //! inspection, formula evaluation, edits, fill-down, sorting, filtering,
-//! pivot tables, data quality, AI cleaning proposals, debugging, Goal Seek,
-//! and multi-format export (`.csv`/`.rcf`/`.xlsx`/`.json`/`.tsv`/`.html`).
+//! pivot tables, 2D crosstabs, data quality, AI cleaning proposals, debugging,
+//! Goal Seek, function listing, and multi-format export (`.csv`/`.rcf`/`.xlsx`/
+//! `.json`/`.tsv`/`.html`).
 
 mod json;
 mod tools;
 
 use std::io::{self, BufRead, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::domain::sheet::Sheet;
 use crate::error::AppResult;
@@ -20,11 +21,23 @@ use crate::ops::load_sheet;
 #[derive(Debug)]
 pub struct McpState {
     pub sheet: Sheet,
+    pub(crate) base_dir: Option<PathBuf>,
 }
 
 impl McpState {
     pub fn new(sheet: Sheet) -> Self {
-        Self { sheet }
+        Self {
+            sheet,
+            base_dir: None,
+        }
+    }
+
+    /// Construct a session restricting `export_sheet` writes to `base_dir`.
+    pub fn with_base_dir(sheet: Sheet, base_dir: PathBuf) -> Self {
+        Self {
+            sheet,
+            base_dir: Some(base_dir),
+        }
     }
 }
 
@@ -41,11 +54,13 @@ pub fn handle_message(state: &mut McpState, line: &str) -> Option<String> {
     }
     let id_val = id?;
     let result_json = match method.as_str() {
-        "initialize" => concat!(
-            r#"{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"#,
-            r#""serverInfo":{"name":"rusty-csv","version":"0.1.0"}}"#
-        )
-        .to_owned(),
+        "initialize" => format!(
+            concat!(
+                r#"{{"protocolVersion":"2024-11-05","capabilities":{{"tools":{{}}}},"#,
+                r#""serverInfo":{{"name":"rusty-csv","version":"{}"}}}}"#
+            ),
+            env!("CARGO_PKG_VERSION")
+        ),
         "ping" => "{}".to_owned(),
         "tools/list" => tools::tools_list_json().to_owned(),
         "tools/call" => handle_tool_call(state, trimmed),
@@ -82,7 +97,12 @@ fn handle_tool_call(state: &mut McpState, req: &str) -> String {
 #[allow(clippy::print_stdout)]
 pub fn run_mcp_stdio(path: &Path) -> AppResult<()> {
     let sheet = load_sheet(path)?;
-    let mut state = McpState::new(sheet);
+    let base_dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+        .to_path_buf();
+    let mut state = McpState::with_base_dir(sheet, base_dir);
     let stdin = io::stdin();
     let mut stdout = io::stdout();
     let mut line = String::new();
@@ -151,5 +171,46 @@ mod tests {
         .unwrap_or_default();
         assert!(set.contains("30"));
         Ok(())
+    }
+
+    #[test]
+    fn mcp_export_rejects_path_traversal_and_outside_base() -> AppResult<()> {
+        let mut sheet = Sheet::new(vec!["a".to_owned()], vec![]);
+        sheet.set_input("A1", "1")?;
+        let base = std::env::temp_dir().join(format!("rusty-csv-mcp-sec-{}", std::process::id()));
+        std::fs::create_dir_all(&base)?;
+        let _guard = DirGuard(base.clone());
+        let mut state = McpState::with_base_dir(sheet, base.clone());
+
+        let trav = handle_message(
+            &mut state,
+            r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"export_sheet","arguments":{"path":"../escape.csv"}}}"#,
+        )
+        .unwrap_or_default();
+        assert!(trav.contains("\"isError\":true"), "got {trav}");
+
+        let abs = handle_message(
+            &mut state,
+            r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"export_sheet","arguments":{"path":"/etc/passwd"}}}"#,
+        )
+        .unwrap_or_default();
+        assert!(abs.contains("\"isError\":true"), "got {abs}");
+
+        let ok = handle_message(
+            &mut state,
+            r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"export_sheet","arguments":{"path":"safe.tsv"}}}"#,
+        )
+        .unwrap_or_default();
+        assert!(ok.contains("\"isError\":false"), "got {ok}");
+        assert!(base.join("safe.tsv").exists());
+        Ok(())
+    }
+
+    struct DirGuard(std::path::PathBuf);
+
+    impl Drop for DirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 }

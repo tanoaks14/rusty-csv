@@ -113,7 +113,7 @@ pub fn parse_args(args: &[String]) -> AppResult<Command> {
             path: PathBuf::from(req(rest, 0, "file")?),
         }),
         "pivot" | "spark" | "dedup" | "export" | "chart" | "goalseek" | "ai" | "diff"
-        | "profile" | "recipe" | "np" | "ml" | "join" | "crosstab" | "svgchart" => {
+        | "profile" | "recipe" | "np" | "ml" | "join" | "crosstab" | "svgchart" | "xlsxchart" => {
             Ok(Command::Extra {
                 cmd: cmd.to_owned(),
                 args: rest.to_vec(),
@@ -147,7 +147,7 @@ pub fn run_command(cmd: &Command) -> AppResult<String> {
         Command::Extra { cmd, args } if cmd == "np" => crate::cli_ml::run_np(args),
         Command::Extra { cmd, args } if cmd == "ml" => crate::cli_ml::run_ml(args),
         Command::Extra { cmd, args }
-            if matches!(cmd.as_str(), "join" | "crosstab" | "svgchart") =>
+            if matches!(cmd.as_str(), "join" | "crosstab" | "svgchart" | "xlsxchart") =>
         {
             crate::cli_v3::run_v3(cmd, args)
         }
