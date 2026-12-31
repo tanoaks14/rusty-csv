@@ -27,7 +27,7 @@ pub(crate) fn tools_list_json() -> &'static str {
 {"name":"sheet_info","description":"Return sheet dimensions, headers, types, and numeric summary stats.","inputSchema":{"type":"object","properties":{}}},
 {"name":"read_range","description":"Read a viewport window of evaluated rows as an aligned grid.","inputSchema":{"type":"object","properties":{"offset":{"type":"integer"},"limit":{"type":"integer"}}}},
 {"name":"set_cell","description":"Set a cell value or =formula and recalculate.","inputSchema":{"type":"object","properties":{"cell":{"type":"string"},"value":{"type":"string"}},"required":["cell","value"]}},
-{"name":"eval_formula","description":"Evaluate any Excel formula (272 functions + Table[Col] refs) against the sheet without mutating it.","inputSchema":{"type":"object","properties":{"formula":{"type":"string"}},"required":["formula"]}},
+{"name":"eval_formula","description":"Evaluate any Excel formula (320 functions + Table[Col] refs) against the sheet without mutating it.","inputSchema":{"type":"object","properties":{"formula":{"type":"string"}},"required":["formula"]}},
 {"name":"list_functions","description":"List all supported Excel worksheet function names.","inputSchema":{"type":"object","properties":{}}},
 {"name":"fill_down","description":"Fill a cell formula/value down count rows with relative A1 ref shifting ($A$1 locked).","inputSchema":{"type":"object","properties":{"start_cell":{"type":"string"},"count":{"type":"integer"}},"required":["start_cell","count"]}},
 {"name":"sort_sheet","description":"Sort sheet rows by column name or A1 letter.","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"direction":{"type":"string"}},"required":["column"]}},

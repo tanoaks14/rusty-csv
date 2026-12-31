@@ -1,4 +1,4 @@
-//! Exhaustive integration matrix covering all 272 built-in Excel functions,
+//! Exhaustive integration matrix covering all 320 built-in Excel functions,
 //! nested combinations, error propagation, dynamic arrays, structured refs, and cross-sheet refs.
 
 use rusty_csv::domain::formula::{FormulaError, Value};
@@ -311,6 +311,58 @@ const SAMPLES: &[(&str, &str)] = &[
     ("TRIMMEAN", "=TRIMMEAN(B1:B4,0.5)"),
     ("WEIBULL.DIST", "=WEIBULL.DIST(2,2,3,TRUE)"),
     ("XNPV", "=XNPV(0.1,B1:B4,C1:C4)"),
+    // Wave 7 parity additions (+48 functions: base conv, complex, trig recip, ERF, intl dates).
+    ("ACOSH", "=ACOSH(2)"),
+    ("ACOT", "=ACOT(1)"),
+    ("ACOTH", "=ACOTH(2)"),
+    ("ASINH", "=ASINH(1)"),
+    ("ATANH", "=ATANH(0.5)"),
+    ("BIN2DEC", "=BIN2DEC(\"1010\")"),
+    ("BIN2HEX", "=BIN2HEX(\"1010\")"),
+    ("BIN2OCT", "=BIN2OCT(\"1010\")"),
+    ("COMPLEX", "=COMPLEX(3,4)"),
+    ("COT", "=COT(1)"),
+    ("COTH", "=COTH(1)"),
+    ("CSC", "=CSC(1)"),
+    ("CSCH", "=CSCH(1)"),
+    ("DAYS360", "=DAYS360(DATE(2026,1,1),DATE(2026,7,1))"),
+    ("DEC2BIN", "=DEC2BIN(10,8)"),
+    ("DEC2HEX", "=DEC2HEX(255)"),
+    ("DEC2OCT", "=DEC2OCT(64)"),
+    ("DECIMAL", "=DECIMAL(\"FF\",16)"),
+    ("ERF", "=ERF(1)"),
+    ("ERF.PRECISE", "=ERF.PRECISE(1)"),
+    ("ERFC", "=ERFC(1)"),
+    ("ERFC.PRECISE", "=ERFC.PRECISE(1)"),
+    ("HEX2BIN", "=HEX2BIN(\"A\")"),
+    ("HEX2DEC", "=HEX2DEC(\"FF\")"),
+    ("HEX2OCT", "=HEX2OCT(\"FF\")"),
+    ("IMABS", "=IMABS(\"3+4i\")"),
+    ("IMAGINARY", "=IMAGINARY(\"3+4i\")"),
+    ("IMARGUMENT", "=IMARGUMENT(\"1+i\")"),
+    ("IMCONJUGATE", "=IMCONJUGATE(\"3+4i\")"),
+    ("IMDIV", "=IMDIV(\"4+2i\",\"1+i\")"),
+    ("IMEXP", "=IMEXP(\"0+0i\")"),
+    ("IMLN", "=IMLN(\"1+0i\")"),
+    ("IMPOWER", "=IMPOWER(\"1+i\",2)"),
+    ("IMPRODUCT", "=IMPRODUCT(\"1+2i\",\"3+4i\")"),
+    ("IMREAL", "=IMREAL(\"3+4i\")"),
+    ("IMSQRT", "=IMSQRT(\"3+4i\")"),
+    ("IMSUB", "=IMSUB(\"5+3i\",\"2+1i\")"),
+    ("IMSUM", "=IMSUM(\"1+2i\",\"3+4i\")"),
+    (
+        "NETWORKDAYS.INTL",
+        "=NETWORKDAYS.INTL(DATE(2026,1,1),DATE(2026,1,10),7)",
+    ),
+    ("OCT2BIN", "=OCT2BIN(\"12\")"),
+    ("OCT2DEC", "=OCT2DEC(\"12\")"),
+    ("OCT2HEX", "=OCT2HEX(\"12\")"),
+    ("SEC", "=SEC(0)"),
+    ("SECH", "=SECH(0)"),
+    ("SERIESSUM", "=SERIESSUM(2,0,1,1,2,3)"),
+    ("SQRTPI", "=SQRTPI(2)"),
+    ("WORKDAY.INTL", "=WORKDAY.INTL(DATE(2026,1,5),5,11)"),
+    ("YEARFRAC", "=YEARFRAC(DATE(2026,1,1),DATE(2027,1,1),3)"),
 ];
 
 #[test]
@@ -493,5 +545,45 @@ fn wave6_dist_fin_and_structured_refs() -> AppResult<()> {
     assert_eq!(eval_sheet_formula(&sheet, "=D1")?, Value::Number(50.0));
     let rri = eval_sheet_formula(&sheet, "=ROUND(RRI(2,100,121),4)")?;
     assert_eq!(rri, Value::Number(0.1));
+    Ok(())
+}
+
+#[test]
+fn wave7_base_and_complex() -> AppResult<()> {
+    assert_eq!(evaluate("BIN2DEC(\"1010\")")?, Value::Number(10.0));
+    assert_eq!(evaluate("DEC2HEX(255)")?, Value::Text("FF".to_owned()));
+    assert_eq!(evaluate("DEC2BIN(5,4)")?, Value::Text("0101".to_owned()));
+    assert_eq!(evaluate("HEX2DEC(\"FF\")")?, Value::Number(255.0));
+    assert_eq!(evaluate("DECIMAL(\"FF\",16)")?, Value::Number(255.0));
+    assert_eq!(evaluate("COMPLEX(3,-4)")?, Value::Text("3-4i".to_owned()));
+    assert_eq!(evaluate("IMABS(\"3+4i\")")?, Value::Number(5.0));
+    assert_eq!(
+        evaluate("IMSUM(\"1+2i\",\"3+4i\")")?,
+        Value::Text("4+6i".to_owned())
+    );
+    assert_eq!(
+        evaluate("IMPRODUCT(\"1+2i\",\"3+4i\")")?,
+        Value::Text("-5+10i".to_owned())
+    );
+    assert_eq!(
+        evaluate("IMPOWER(\"1+i\",2)")?,
+        Value::Text("2i".to_owned())
+    );
+    Ok(())
+}
+
+#[test]
+fn wave7_trig_and_dates() -> AppResult<()> {
+    assert_eq!(evaluate("SEC(0)")?, Value::Number(1.0));
+    assert_eq!(evaluate("SECH(0)")?, Value::Number(1.0));
+    assert_eq!(evaluate("SERIESSUM(2,0,1,1,2,3)")?, Value::Number(17.0));
+    assert_eq!(
+        evaluate("DAYS360(DATE(2026,1,1),DATE(2026,7,1))")?,
+        Value::Number(180.0)
+    );
+    assert_eq!(
+        evaluate("YEARFRAC(DATE(2026,1,1),DATE(2027,1,1),3)")?,
+        Value::Number(1.0)
+    );
     Ok(())
 }
