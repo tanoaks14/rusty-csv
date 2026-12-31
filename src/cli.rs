@@ -78,7 +78,7 @@ USAGE:
   rusty-csv profile <file>
   rusty-csv recipe <file> <script.recipe>
   rusty-csv ai <explain|clean|ask> ...
-  rusty-csv <sql|anomaly|forecast|pca|hist|eda|freq|rolling|plot|automl|fuzzydedup|fuzzyjoin|page> ...
+  rusty-csv <sql|anomaly|forecast|pca|hist|eda|freq|rolling|plot|automl|fuzzydedup|fuzzyjoin|page|solver|datatable> ...
   rusty-csv help
 
 OPERATORS: = != > >= < <= contains
@@ -113,14 +113,12 @@ pub fn parse_args(args: &[String]) -> AppResult<Command> {
         "mcp" => Ok(Command::Mcp {
             path: PathBuf::from(req(rest, 0, "file")?),
         }),
-        "pivot" | "spark" | "dedup" | "export" | "chart" | "goalseek" | "ai" | "diff"
-        | "profile" | "recipe" | "np" | "ml" | "join" | "crosstab" | "svgchart" | "xlsxchart"
-        | "fuzzydedup" | "fuzzyjoin" | "page" => Ok(Command::Extra {
-            cmd: cmd.to_owned(),
-            args: rest.to_vec(),
-        }),
         "shell" | "open" => Ok(Command::Shell {
             path: PathBuf::from(req(rest, 0, "file")?),
+        }),
+        other if crate::cli_v5::is_extra_cmd(other) => Ok(Command::Extra {
+            cmd: other.to_owned(),
+            args: rest.to_vec(),
         }),
         other if Path::new(other).exists() => Ok(Command::View {
             path: PathBuf::from(other),
@@ -150,7 +148,7 @@ pub fn run_command(cmd: &Command) -> AppResult<String> {
             "join" | "crosstab" | "svgchart" | "xlsxchart" => crate::cli_v3::run_v3(cmd, args),
             "sql" | "anomaly" | "forecast" | "pca" | "hist" | "eda" | "freq" | "rolling"
             | "plot" | "automl" => crate::cli_v4::run_v4(cmd, args),
-            "fuzzydedup" | "fuzzyjoin" | "page" => crate::cli_v5::run_v5(cmd, args),
+            other if crate::cli_v5::is_v5_cmd(other) => crate::cli_v5::run_v5(other, args),
             _ => crate::cli_extra::run_extra(cmd, args),
         },
         Command::Filter { .. } | Command::Sort { .. } => run_transform(cmd),
