@@ -8,8 +8,8 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave | Implemented | Target | Coverage |
 |------|-------------|--------|----------|
 | **Wave 1 (core)** | 36 | 36 | **100%** |
-| **Wave 2–8 (incl. LAMBDA/365/DB/bond/dists/complex/eng)** | 324 | — | — |
-| **Total implemented** | **360** | ~480 Excel total | **~75.0%** |
+| **Wave 2–9 (incl. LAMBDA/365/DB/bond/dists/complex/eng)** | 369 | — | — |
+| **Total implemented** | **405** | ~480 Excel total | **~84.4%** |
 
 > Wave 1 is complete (100%), plus Wave 2 and Wave 3 math, trig, hyperbolic,
 > combinatorics, bitwise, stats, text, date/time, financial (`IRR`, `NPER`,
@@ -94,6 +94,9 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave 8 Bonds, T-Bills, Depr | `DB`, `ISPMT`, `DISC`, `INTRATE`, `RECEIVED`, `TBILLPRICE`, `TBILLYIELD`, `TBILLEQ`, `PRICEMAT`, `YIELDMAT`, `ACCRINTM` | `formula::wave8_fin` |
 | Wave 8 Inverse Dists & Tests | `PHI`, `GAUSS`, `SKEW.P`, `STDEVA`, `STDEVPA`, `VARA`, `VARPA`, `MODE.MULT`, `PERCENTRANK.EXC`, `Z.TEST`, `T.TEST`, `CHISQ.INV`, `CHISQ.INV.RT`, `T.INV`, `T.INV.2T`, `GAMMA.INV` | `formula::wave8_stat2` |
 | Wave 8 Reference Metadata | `ADDRESS`, `ROW`, `COLUMN`, `ROWS`, `COLUMNS` | `formula::wave8_util` |
+| Wave 9 Math, Bitwise & Complex | `TRUE`, `FALSE`, `CONCATENATE`, `BITLSHIFT`, `BITRSHIFT`, `FLOOR.MATH`, `FLOOR.PRECISE`, `CEILING.PRECISE`, `ISO.CEILING`, `COMBINA`, `PERMUTATIONA`, `IMCOS`, `IMSIN`, `IMTAN`, `IMCOSH`, `IMSINH`, `IMLOG10`, `IMLOG2` | `formula::wave9_math` |
+| Wave 9 Inverse Dists & Tests | `GAMMALN.PRECISE`, `BETA.INV`, `F.INV`, `F.INV.RT`, `BINOM.INV`, `CRITBINOM`, `CONFIDENCE.T`, `PEARSON`, `COVAR`, `CHISQ.TEST`, `F.TEST`, `PROB`, `FREQUENCY`, `TREND` | `formula::wave9_stat_inv` / `wave9_stat` |
+| Wave 9 Excel 365, Disc & Rand | `BYCOL`, `MAKEARRAY`, `LOOKUP`, `SORTBY`, `EXPAND`, `WRAPROWS`, `WRAPCOLS`, `PRICEDISC`, `YIELDDISC`, `COUPNUM`, `COUPDAYS`, `RAND`, `RANDBETWEEN` | `formula::wave9_365` / `lambda` |
 
 ## Upcoming Waves
 

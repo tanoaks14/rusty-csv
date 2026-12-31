@@ -1,4 +1,4 @@
-//! Excel 365 functional helpers: `MAP`, `REDUCE`, `SCAN`, and `BYROW`.
+//! Excel 365 functional helpers: `MAP`, `REDUCE`, `SCAN`, `BYROW`, `BYCOL`, and `MAKEARRAY`.
 //!
 //! Uses `LAMBDA(param, body)` expressions bound through `meta_fns`'s scoped
 //! variable resolver (zero `domain::formula::Expr` changes).
@@ -11,14 +11,56 @@ use crate::formula::evaluator::eval_with;
 use crate::formula::meta_fns::{LET_PREFIX, LetResolver, eval_scoped};
 use crate::formula::resolver::Resolver;
 
-/// Intercept `MAP`, `REDUCE`, `SCAN`, and `BYROW`.
+/// Intercept `MAP`, `REDUCE`, `SCAN`, `BYROW`, `BYCOL`, and `MAKEARRAY`.
 pub(crate) fn try_eval(name: &str, args: &[Expr], resolver: &dyn Resolver) -> Option<Value> {
     match name {
-        "MAP" | "BYROW" => Some(eval_map(args, resolver)),
+        "MAP" | "BYROW" | "BYCOL" => Some(eval_map(args, resolver)),
         "REDUCE" => Some(eval_reduce(args, resolver)),
         "SCAN" => Some(eval_scan(args, resolver)),
+        "MAKEARRAY" => Some(eval_makearray(args, resolver)),
         _ => None,
     }
+}
+
+fn eval_makearray(args: &[Expr], resolver: &dyn Resolver) -> Value {
+    let [rows_e, cols_e, lam_expr] = args else {
+        return Value::Error(FormulaError::ValueError);
+    };
+    let (Some((params, body)), Value::Number(rf), Value::Number(cf)) = (
+        unpack_lambda(lam_expr),
+        eval_with(rows_e, resolver),
+        eval_with(cols_e, resolver),
+    ) else {
+        return Value::Error(FormulaError::ValueError);
+    };
+    if params.len() != 2 || !rf.is_finite() || !cf.is_finite() || rf < 1.0 || cf < 1.0 {
+        return Value::Error(FormulaError::ValueError);
+    }
+    // ALLOW: finite positive dimensions bounded by MAX_ARRAY_LEN (10_000).
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let (rows, cols) = (rf.trunc() as usize, cf.trunc() as usize);
+    let total = rows.saturating_mul(cols);
+    if total == 0 || total > 10_000 {
+        return Value::Error(FormulaError::ValueError);
+    }
+    let mut out = Vec::with_capacity(total);
+    for r in 1..=rows {
+        let r_val = Value::Number(f64::from(u32::try_from(r).unwrap_or(u32::MAX)));
+        for c in 1..=cols {
+            let mut vars = HashMap::new();
+            vars.insert(params[0].clone(), r_val.clone());
+            vars.insert(
+                params[1].clone(),
+                Value::Number(f64::from(u32::try_from(c).unwrap_or(u32::MAX))),
+            );
+            let scope = LetResolver {
+                parent: resolver,
+                vars,
+            };
+            out.push(eval_scoped(body, &scope));
+        }
+    }
+    Value::Array(out)
 }
 
 fn eval_map(args: &[Expr], resolver: &dyn Resolver) -> Value {

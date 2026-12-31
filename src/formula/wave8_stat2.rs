@@ -228,7 +228,7 @@ fn eval_t_test(args: &[Expr], resolver: &dyn Resolver) -> Value {
     })
 }
 
-fn bisect(target: f64, mut lo: f64, mut hi: f64, f: impl Fn(f64) -> f64) -> f64 {
+pub(crate) fn bisect(target: f64, mut lo: f64, mut hi: f64, f: impl Fn(f64) -> f64) -> f64 {
     for _ in 0..80 {
         let mid = f64::midpoint(lo, hi);
         if f(mid) < target {

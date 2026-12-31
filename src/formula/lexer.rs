@@ -192,9 +192,9 @@ fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> Token {
     {
         return Token::CellRef(text);
     }
-    if text.eq_ignore_ascii_case("TRUE") {
+    if chars.peek() != Some(&'(') && text.eq_ignore_ascii_case("TRUE") {
         Token::True
-    } else if text.eq_ignore_ascii_case("FALSE") {
+    } else if chars.peek() != Some(&'(') && text.eq_ignore_ascii_case("FALSE") {
         Token::False
     } else {
         Token::Ident(text)
