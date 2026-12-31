@@ -1,4 +1,4 @@
-//! MCP tool registry and execution handlers (26 agent-ready spreadsheet tools).
+//! MCP tool registry and execution handlers (28 agent-ready spreadsheet tools).
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -21,7 +21,7 @@ use crate::quality::{format_profile, profile_sheet};
 use crate::recipe::fill_down;
 use crate::solver::goal_seek;
 
-/// Static JSON list of all 26 MCP tool descriptors returned by `tools/list`.
+/// Static JSON list of all 28 MCP tool descriptors returned by `tools/list`.
 pub(crate) fn tools_list_json() -> &'static str {
     r#"{"tools":[
 {"name":"sheet_info","description":"Return sheet dimensions, headers, types, and numeric summary stats.","inputSchema":{"type":"object","properties":{}}},
@@ -49,6 +49,8 @@ pub(crate) fn tools_list_json() -> &'static str {
 {"name":"anomaly_detect","description":"Detect numeric anomalies using modified z-score (MAD).","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"threshold":{"type":"number"},"top":{"type":"integer"}},"required":["column"]}},
 {"name":"ts_forecast","description":"Forecast future values with Holt linear double exponential smoothing.","inputSchema":{"type":"object","properties":{"column":{"type":"string"},"steps":{"type":"integer"},"alpha":{"type":"number"},"beta":{"type":"number"}},"required":["column"]}},
 {"name":"ml_pca","description":"Run standardized PCA dimensionality reduction and report explained variance.","inputSchema":{"type":"object","properties":{"feature_cols":{"type":"string"},"components":{"type":"integer"}},"required":["feature_cols"]}},
+{"name":"insert_row","description":"Insert a blank, value-filled, or copied row at top, mid, bottom, or a 1-based row index.","inputSchema":{"type":"object","properties":{"position":{"type":"string"},"values":{"type":"string"},"copy_from_row":{"type":"integer"}}}},
+{"name":"delete_row","description":"Delete the row at top, mid, bottom, or a 1-based row index.","inputSchema":{"type":"object","properties":{"position":{"type":"string"}},"required":["position"]}},
 {"name":"export_sheet","description":"Save evaluated sheet as .csv, .rcf, .xlsx, .json, .tsv, or .html.","inputSchema":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}
 ]}"#
 }

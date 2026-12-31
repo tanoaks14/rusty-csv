@@ -322,6 +322,14 @@ mod tests {
         assert!(call_mcp(&mut st, "anomaly_detect", r#"{"column":"qty"}"#).contains("row=5"));
         assert!(call_mcp(&mut st, "ts_forecast", r#"{"column":"qty","steps":2}"#).contains("t+1"));
         assert!(call_mcp(&mut st, "ml_pca", r#"{"feature_cols":"qty,price"}"#).contains("PC1:"));
+        let ins = call_mcp(
+            &mut st,
+            "insert_row",
+            r#"{"position":"top","copy_from_row":5}"#,
+        );
+        assert!(ins.contains("Inserted row 1 (total rows: 6)"));
+        let del = call_mcp(&mut st, "delete_row", r#"{"position":"top"}"#);
+        assert!(del.contains("Deleted row 1 (total rows: 5)"));
         Ok(())
     }
 }

@@ -65,6 +65,11 @@ impl DepGraph {
         self.dependents.get(&cell).map_or(&[], Vec::as_slice)
     }
 
+    /// Returns `true` when the sheet currently has no formula dependencies.
+    pub fn is_empty(&self) -> bool {
+        self.precedents.is_empty() && self.dependents.is_empty()
+    }
+
     /// Compute the topological order of `roots` and all transitive dependents.
     ///
     /// Cells participating in a cycle are appended after acyclic nodes so the

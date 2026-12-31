@@ -1,23 +1,31 @@
-//! Extended MCP tools (`v0.8.0`): `sql_query`, `anomaly_detect`, `ts_forecast`, `ml_pca`.
+//! Extended MCP tools (`v0.8.0`/`v0.9.0`): `sql_query`, `anomaly_detect`,
+//! `ts_forecast`, `ml_pca`, `insert_row`, `delete_row`.
 
 use std::fmt::Write as _;
 
 use crate::analytics::column_numbers;
+use crate::domain::sheet::{CellEntry, Sheet};
 use crate::error::{AppError, AppResult};
 use crate::grid::{GridView, render_grid};
 use crate::mcp::McpState;
-use crate::mcp::json::extract_raw;
+use crate::mcp::json::{extract_raw, extract_str};
 use crate::mcp::tools::req_str;
 use crate::ml::timeseries::{detect_anomalies_mad, fit_pca, holt_linear_forecast};
 use crate::sql::query_sheet;
 
-/// Dispatch `v0.8.0` MCP tools; returns `None` if `name` is not handled here.
-pub(crate) fn call_tool_v4(state: &McpState, name: &str, args: &str) -> Option<AppResult<String>> {
+/// Dispatch `v0.8.0`/`v0.9.0` MCP tools; returns `None` if `name` is not handled here.
+pub(crate) fn call_tool_v4(
+    state: &mut McpState,
+    name: &str,
+    args: &str,
+) -> Option<AppResult<String>> {
     match name {
         "sql_query" => Some(tool_sql_query(state, args)),
         "anomaly_detect" => Some(tool_anomaly_detect(state, args)),
         "ts_forecast" => Some(tool_ts_forecast(state, args)),
         "ml_pca" => Some(tool_ml_pca(state, args)),
+        "insert_row" => Some(tool_insert_row(state, args)),
+        "delete_row" => Some(tool_delete_row(state, args)),
         _ => None,
     }
 }
@@ -129,4 +137,60 @@ fn tool_ml_pca(state: &McpState, args: &str) -> AppResult<String> {
         );
     }
     Ok(out)
+}
+
+fn parse_pos(raw: &str, nrows: usize) -> AppResult<usize> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "top" => Ok(0),
+        "mid" | "middle" => Ok(nrows / 2),
+        "bottom" | "end" => Ok(nrows),
+        other => other
+            .parse::<usize>()
+            .ok()
+            .filter(|&n| n >= 1)
+            .map(|n| (n - 1).min(nrows))
+            .ok_or_else(|| {
+                AppError::InvalidInput(format!(
+                    "invalid position '{other}' (use top, mid, bottom, or 1-based row)"
+                ))
+            }),
+    }
+}
+
+fn tool_insert_row(state: &mut McpState, args: &str) -> AppResult<String> {
+    let pos_raw = extract_str(args, "position").unwrap_or_else(|| "top".to_owned());
+    let idx = parse_pos(&pos_raw, state.sheet.nrows())?;
+    let row_cells = if let Some(src_raw) = extract_raw(args, "copy_from_row") {
+        let src_1 = src_raw
+            .parse::<usize>()
+            .ok()
+            .filter(|&n| n >= 1 && n <= state.sheet.nrows())
+            .ok_or_else(|| AppError::InvalidInput("copy_from_row out of range".into()))?;
+        state.sheet.rows()[src_1 - 1].clone()
+    } else if let Some(vals_raw) = extract_str(args, "values") {
+        vals_raw.split(',').map(Sheet::parse_input).collect()
+    } else {
+        vec![CellEntry::Empty; state.sheet.ncols()]
+    };
+    let inserted = state.sheet.insert_row(idx, row_cells)?;
+    Ok(format!(
+        "Inserted row {} (total rows: {})",
+        inserted + 1,
+        state.sheet.nrows()
+    ))
+}
+
+fn tool_delete_row(state: &mut McpState, args: &str) -> AppResult<String> {
+    let nrows = state.sheet.nrows();
+    if nrows == 0 {
+        return Err(AppError::InvalidInput("sheet has no rows to delete".into()));
+    }
+    let pos_raw = req_str(args, "position")?;
+    let idx = parse_pos(&pos_raw, nrows - 1)?;
+    state.sheet.delete_row(idx)?;
+    Ok(format!(
+        "Deleted row {} (total rows: {})",
+        idx + 1,
+        state.sheet.nrows()
+    ))
 }

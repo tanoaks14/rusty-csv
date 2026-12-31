@@ -4,17 +4,15 @@
 
 use std::path::PathBuf;
 
-use crate::domain::address::{format_cell_ref, index_to_col};
+use crate::domain::address::format_cell_ref;
 use crate::domain::formula::Value;
 use crate::domain::sheet::{CellEntry, Sheet};
 use crate::formula::{DepGraph, compute_spills, eval_sheet_all, format_value};
+pub(crate) use crate::tui::input_buf::InputBuf;
+use crate::tui::recalc::compute_widths;
 pub use crate::tui::types::{
-    Action, GridLayout, InputBuf, Mode, QuitState, SessionMeta, TuiExtras, ViewOpts, Viewport,
+    Action, GridLayout, Mode, QuitState, SessionMeta, TuiExtras, ViewOpts, Viewport,
 };
-
-const MAX_COL_WIDTH: usize = 24;
-const MIN_COL_WIDTH: usize = 6;
-const WIDTH_SAMPLE_ROWS: usize = 512;
 
 /// Complete TUI application state with cached evaluation matrix and widths.
 #[derive(Debug)]
@@ -139,7 +137,18 @@ impl TuiApp {
             Action::Paste(t) => self.begin_edit(t.replace(['\r', '\n'], " ")),
             Action::Delete | Action::Backspace => self.clear_active_cell(),
             Action::Copy => self.copy_active(),
+            Action::Cut => self.cut_active(),
+            Action::YankRow => self.yank_active_row(),
             Action::PasteRange => self.paste_active(),
+            Action::InsertPaste => self.insert_paste_at(self.viewport.cursor_row),
+            Action::InsertRowAbove => self.insert_row_at(self.viewport.cursor_row),
+            Action::InsertRowBelow => self.insert_row_at(self.viewport.cursor_row + 1),
+            Action::DeleteRow => {
+                if self.sheet.nrows() > 0 {
+                    self.delete_row_at(self.viewport.cursor_row);
+                }
+            }
+            Action::AutoFitCol => self.autofit_col(Some(self.viewport.cursor_col)),
             Action::ResizeCol(d) => self.resize_active_col(*d),
             Action::SwitchTab(idx) => self.switch_tab(*idx),
             Action::QuickPivot => self.quick_pivot_tab(),
@@ -209,6 +218,12 @@ impl TuiApp {
             Action::Delete => self.input.delete(),
             Action::InputLeft => self.input.move_left(),
             Action::InputRight => self.input.move_right(),
+            Action::InputUp if matches!(self.mode, Mode::Command | Mode::Search) => {
+                self.input.history_prev();
+            }
+            Action::InputDown if matches!(self.mode, Mode::Command | Mode::Search) => {
+                self.input.history_next();
+            }
             Action::InputHome => self.input.home(),
             Action::InputEnd => self.input.end(),
             Action::Char(c) => self.input.insert_char(*c),
@@ -259,41 +274,17 @@ impl TuiApp {
                     self.move_cursor(1, 0);
                 }
             }
-            Mode::Search => self.run_search(&text),
-            Mode::Command => self.run_command(&text),
+            Mode::Search => {
+                self.input.push_history(&text);
+                self.run_search(&text);
+            }
+            Mode::Command => {
+                self.input.push_history(&text);
+                self.run_command(&text);
+            }
             _ => {}
         }
     }
-
-    pub(crate) fn recompute(&mut self) {
-        self.eval_cache = eval_sheet_all(&self.sheet);
-        self.meta.extras.view.spills = compute_spills(&self.sheet, &self.eval_cache);
-        let mut widths = compute_widths(&self.sheet, &self.eval_cache);
-        for (&col, &custom) in &self.meta.extras.view.custom_widths {
-            if let Some(slot) = widths.get_mut(col) {
-                *slot = custom;
-            }
-        }
-        self.col_widths = widths;
-        self.rebuild_dag();
-        self.clamp_scroll();
-    }
-}
-
-fn compute_widths(sheet: &Sheet, cache: &[Vec<Value>]) -> Vec<usize> {
-    (0..sheet.ncols())
-        .map(|c| {
-            let mut w = MIN_COL_WIDTH
-                .max(index_to_col(c).chars().count())
-                .max(sheet.headers()[c].chars().count());
-            for row in cache.iter().take(WIDTH_SAMPLE_ROWS) {
-                if let Some(val) = row.get(c) {
-                    w = w.max(format_value(val).chars().count());
-                }
-            }
-            w.min(MAX_COL_WIDTH)
-        })
-        .collect()
 }
 
 #[cfg(test)]

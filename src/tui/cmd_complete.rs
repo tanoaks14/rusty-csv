@@ -93,6 +93,19 @@ const COMMANDS: &[(&str, &str, &[Slot])] = &[
     ("forecast", ":forecast <col> [steps]", &[Slot::Col]),
     ("pca", ":pca <c1,c2,...> [k]", &[Slot::Col]),
     ("hist", ":hist <col> [bins]", &[Slot::Col]),
+    (
+        "insertrow",
+        ":insertrow [top|mid|bottom|row]",
+        &[Slot::RowPos],
+    ),
+    ("delrow", ":delrow [top|mid|bottom|row]", &[Slot::RowPos]),
+    ("duprow", ":duprow", &[]),
+    (
+        "insertpaste",
+        ":insertpaste [top|mid|bottom|row]",
+        &[Slot::RowPos],
+    ),
+    ("autofit", ":autofit [col|all]", &[Slot::Col]),
     ("help", ":help", &[]),
 ];
 
@@ -106,6 +119,7 @@ enum Slot {
     CfOp,
     Color,
     XlsxKind,
+    RowPos,
     Any,
 }
 
@@ -220,6 +234,7 @@ fn slot_candidates(slot: Slot, prefix: &str, headers: &[String]) -> Vec<String> 
         Slot::CfOp => filter_static(&["gt", "lt", "contains"], &low),
         Slot::Color => filter_static(&["green", "red", "yellow", "blue"], &low),
         Slot::XlsxKind => filter_static(&["col", "bar", "line", "pie"], &low),
+        Slot::RowPos => filter_static(&["top", "mid", "bottom"], &low),
         Slot::Any => Vec::new(),
     }
 }
