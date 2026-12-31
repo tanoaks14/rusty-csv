@@ -52,6 +52,11 @@ const COMMANDS: &[(&str, &str, &[Slot])] = &[
         ":svgchart <bar|line|pie> <x_col> <y_col> <file.svg>",
         &[Slot::Any, Slot::Col, Slot::Col],
     ),
+    (
+        "xlsxchart",
+        ":xlsxchart <col|bar|line|pie> <cat_col> <val_col> <file.xlsx>",
+        &[Slot::XlsxKind, Slot::Col, Slot::Col],
+    ),
     ("spark", ":spark <col>", &[Slot::Col]),
     ("dedup", ":dedup [col]", &[Slot::Col]),
     ("splitcol", ":splitcol <col> <delim>", &[Slot::Col]),
@@ -95,6 +100,7 @@ enum Slot {
     Rule,
     CfOp,
     Color,
+    XlsxKind,
     Any,
 }
 
@@ -208,6 +214,7 @@ fn slot_candidates(slot: Slot, prefix: &str, headers: &[String]) -> Vec<String> 
         Slot::Rule => filter_static(&["nonempty", "range", "minlen"], &low),
         Slot::CfOp => filter_static(&["gt", "lt", "contains"], &low),
         Slot::Color => filter_static(&["green", "red", "yellow", "blue"], &low),
+        Slot::XlsxKind => filter_static(&["col", "bar", "line", "pie"], &low),
         Slot::Any => Vec::new(),
     }
 }

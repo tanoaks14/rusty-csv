@@ -1,4 +1,4 @@
-//! TUI handlers for `v0.3.0+` commands: `:crosstab` and `:svgchart`.
+//! TUI handlers for `v0.3.0+` commands: `:crosstab`, `:svgchart`, and `:xlsxchart`.
 
 use std::path::Path;
 
@@ -10,7 +10,7 @@ use crate::pivot_crosstab::pivot_crosstab_table;
 use crate::tui::state::TuiApp;
 
 impl TuiApp {
-    /// Dispatch `:crosstab` and `:svgchart`; returns `true` if handled.
+    /// Dispatch `:crosstab`, `:svgchart`, and `:xlsxchart`; returns `true` if handled.
     pub(crate) fn v3_command(&mut self, cmd: &str, args: &[&str]) -> bool {
         match cmd {
             "crosstab" => {
@@ -19,6 +19,10 @@ impl TuiApp {
             }
             "svgchart" => {
                 self.tool_svgchart(args);
+                true
+            }
+            "xlsxchart" => {
+                self.tool_xlsxchart(args);
                 true
             }
             _ => false,
@@ -106,6 +110,42 @@ impl TuiApp {
         match std::fs::write(Path::new(out_path), svg) {
             Ok(()) => self.status = format!("Wrote SVG chart to {out_path}"),
             Err(err) => self.status = format!("SVG write error: {err}"),
+        }
+    }
+
+    fn tool_xlsxchart(&mut self, args: &[&str]) {
+        use crate::storage::xlsx_chart::{XlsxChartKind, XlsxChartSpec, write_sheet_xlsx_chart};
+        let (Some(&raw_kind), Some(&cat_col), Some(&val_col), Some(&out_path)) =
+            (args.first(), args.get(1), args.get(2), args.get(3))
+        else {
+            "Usage: :xlsxchart <col|bar|line|pie> <cat_col> <val_col> <file.xlsx>"
+                .clone_into(&mut self.status);
+            return;
+        };
+        let kind = match XlsxChartKind::parse(raw_kind) {
+            Ok(k) => k,
+            Err(err) => {
+                self.status = format!("XLSX chart error: {err}");
+                return;
+            }
+        };
+        let out = Path::new(out_path);
+        let sheet_name = out
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Sheet1");
+        let spec = XlsxChartSpec {
+            sheet_name,
+            cat_col,
+            val_col,
+            kind,
+        };
+        match write_sheet_xlsx_chart(out, &self.sheet, &spec) {
+            Ok(()) => {
+                self.status = format!("Wrote XLSX {} chart to {out_path}", kind.label());
+            }
+            Err(err) => self.status = format!("XLSX chart error: {err}"),
         }
     }
 }
