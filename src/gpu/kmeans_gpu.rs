@@ -1,11 +1,12 @@
-//! Resident-VRAM GPU K-Means assignment session.
+//! Resident-VRAM GPU K-Means assignment session with fused WGSL `argmin`.
 //!
-//! Compiles the WGSL pairwise-L2 pipeline and uploads the dataset `x` to VRAM
-//! **once**, then updates only the tiny centroid buffer each iteration.
+//! Compiles the shader and uploads `x` once; each iteration updates only the
+//! tiny centroid buffer and reads back **8 bytes/row** (`(cluster_id, dist_sq)`)
+//! regardless of `k` (8x less `PCIe` readback at `k=16`, 32x less at `k=64`).
 
 use crate::error::{AppError, AppResult};
 use crate::gpu::engine::GpuContext;
-use crate::gpu::shaders::PAIRWISE_L2_WGSL;
+use crate::gpu::shaders::KMEANS_ASSIGN_WGSL;
 
 /// Reusable GPU compute session for iterative K-Means assignment steps.
 #[derive(Debug)]
@@ -17,7 +18,7 @@ pub struct GpuKMeansSession<'a> {
     pipeline: wgpu::ComputePipeline,
     bind_group: wgpu::BindGroup,
     out_bytes: u64,
-    wg: (u32, u32),
+    wg_x: u32,
 }
 
 impl<'a> GpuKMeansSession<'a> {
@@ -29,7 +30,7 @@ impl<'a> GpuKMeansSession<'a> {
         feats: usize,
         clusters: usize,
     ) -> AppResult<Self> {
-        let out_bytes = u64::try_from(rows * clusters * 4)
+        let out_bytes = u64::try_from(rows * 8)
             .map_err(|_| AppError::Storage("GPU K-Means output buffer too large".to_owned()))?;
         let c_bytes = u64::try_from(clusters * feats * 4)
             .map_err(|_| AppError::Storage("GPU K-Means centroid buffer too large".to_owned()))?;
@@ -56,14 +57,12 @@ impl<'a> GpuKMeansSession<'a> {
             wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
         );
         let (pipeline, bind_group) = ctx.build_pipeline(
-            PAIRWISE_L2_WGSL,
-            "pairwise_l2",
+            KMEANS_ASSIGN_WGSL,
+            "assign_argmin",
             [&u_buf, &x_buf, &c_buf, &out_buf],
         );
-        let wg_x = u32::try_from(clusters.div_ceil(16))
+        let wg_x = u32::try_from(rows.div_ceil(256))
             .map_err(|_| AppError::Storage("workgroup x overflow".to_owned()))?;
-        let wg_y = u32::try_from(rows.div_ceil(16))
-            .map_err(|_| AppError::Storage("workgroup y overflow".to_owned()))?;
 
         Ok(Self {
             ctx,
@@ -73,12 +72,16 @@ impl<'a> GpuKMeansSession<'a> {
             pipeline,
             bind_group,
             out_bytes,
-            wg: (wg_x, wg_y),
+            wg_x,
         })
     }
 
-    /// Update centroids in VRAM (tiny write) and return `(rows x clusters)` squared L2 distances.
-    pub fn assign_dists(&self, centroids_f32: &[f32]) -> AppResult<Vec<f32>> {
+    /// Update centroids in VRAM and compute fused `(labels, total_inertia)` on GPU.
+    pub fn assign_argmin(
+        &self,
+        centroids_f32: &[f32],
+        labels: &mut [usize],
+    ) -> AppResult<(bool, f64)> {
         self.ctx
             .queue
             .write_buffer(&self.c_buf, 0, &f32_to_bytes(centroids_f32));
@@ -90,11 +93,39 @@ impl<'a> GpuKMeansSession<'a> {
             let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.bind_group, &[]);
-            pass.dispatch_workgroups(self.wg.0, self.wg.1, 1);
+            pass.dispatch_workgroups(self.wg_x, 1, 1);
         }
         enc.copy_buffer_to_buffer(&self.out_buf, 0, &self.read_buf, 0, self.out_bytes);
         self.ctx.queue.submit(Some(enc.finish()));
-        self.ctx.read_back_f32(&self.read_buf)
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.read_buf
+            .map_async(wgpu::MapMode::Read, .., move |res| {
+                let _ = tx.send(res);
+            });
+        let _ = self.ctx.device.poll(wgpu::PollType::wait_indefinitely());
+        rx.recv()
+            .map_err(|e| AppError::Storage(format!("GPU map channel error: {e}")))?
+            .map_err(|e| AppError::Storage(format!("GPU map error: {e}")))?;
+        let view = self
+            .read_buf
+            .get_mapped_range(..)
+            .map_err(|e| AppError::Storage(format!("GPU mapped range error: {e}")))?;
+        let mut changed = false;
+        let mut inertia = 0.0_f64;
+        for (dst, chunk) in labels.iter_mut().zip(view.as_chunks::<8>().0) {
+            let cid = usize::try_from(u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+                .unwrap_or(0);
+            let dist = f32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]);
+            inertia += f64::from(dist);
+            if *dst != cid {
+                *dst = cid;
+                changed = true;
+            }
+        }
+        drop(view);
+        self.read_buf.unmap();
+        Ok((changed, inertia))
     }
 }
 
