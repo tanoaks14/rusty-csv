@@ -78,6 +78,7 @@ USAGE:
   rusty-csv profile <file>
   rusty-csv recipe <file> <script.recipe>
   rusty-csv ai <explain|clean|ask> ...
+  rusty-csv <sql|anomaly|forecast|pca|hist> ...
   rusty-csv help
 
 OPERATORS: = != > >= < <= contains
@@ -144,14 +145,13 @@ pub fn run_command(cmd: &Command) -> AppResult<String> {
             save_sheet(&sheet, output)?;
             Ok(saved_msg(&sheet, output))
         }
-        Command::Extra { cmd, args } if cmd == "np" => crate::cli_ml::run_np(args),
-        Command::Extra { cmd, args } if cmd == "ml" => crate::cli_ml::run_ml(args),
-        Command::Extra { cmd, args }
-            if matches!(cmd.as_str(), "join" | "crosstab" | "svgchart" | "xlsxchart") =>
-        {
-            crate::cli_v3::run_v3(cmd, args)
-        }
-        Command::Extra { cmd, args } => crate::cli_extra::run_extra(cmd, args),
+        Command::Extra { cmd, args } => match cmd.as_str() {
+            "np" => crate::cli_ml::run_np(args),
+            "ml" => crate::cli_ml::run_ml(args),
+            "join" | "crosstab" | "svgchart" | "xlsxchart" => crate::cli_v3::run_v3(cmd, args),
+            "sql" | "anomaly" | "forecast" | "pca" | "hist" => crate::cli_v4::run_v4(cmd, args),
+            _ => crate::cli_extra::run_extra(cmd, args),
+        },
         Command::Filter { .. } | Command::Sort { .. } => run_transform(cmd),
         Command::Shell { .. } | Command::Tui { .. } | Command::Mcp { .. } => {
             Err(AppError::InvalidInput(

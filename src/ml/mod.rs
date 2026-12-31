@@ -3,6 +3,7 @@
 
 pub mod kmeans;
 pub mod models;
+pub mod timeseries;
 
 use crate::error::{AppError, AppResult};
 use crate::num::ops::{mean, std_dev};
