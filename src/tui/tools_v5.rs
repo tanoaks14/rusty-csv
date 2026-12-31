@@ -15,6 +15,7 @@ impl TuiApp {
             || self.v4_command(cmd, args)
             || self.row_command(cmd, args)
             || self.v5_command(cmd, args)
+            || self.v6_command(cmd, args)
     }
 
     /// Dispatch `v1.0.0`/`v1.1.0` data-science, plotting, and column-editing commands.

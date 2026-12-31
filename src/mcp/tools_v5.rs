@@ -20,7 +20,7 @@ pub(crate) fn call_tool_v5(
         "rolling_stats" => Some(tool_rolling_stats(state, args)),
         "braille_plot" => Some(tool_braille_plot(state, args)),
         "ml_automl" => Some(tool_ml_automl(state, args)),
-        _ => None,
+        other => crate::mcp::tools_v6::call_tool_v6(state, other, args),
     }
 }
 
