@@ -27,7 +27,11 @@ pub(crate) fn call(name: &str, args: &[Value]) -> Option<Value> {
         "NOT" => Some(not_of(args)),
         _ => builtins::call(name, args)
             .or_else(|| crate::formula::wave2::call(name, args))
-            .or_else(|| crate::formula::wave2_math_fin::call(name, args)),
+            .or_else(|| crate::formula::wave2_math_fin::call(name, args))
+            .or_else(|| crate::formula::wave3_math::call(name, args))
+            .or_else(|| crate::formula::wave3_stats::call(name, args))
+            .or_else(|| crate::formula::wave3_text_date::call(name, args))
+            .or_else(|| crate::formula::wave3_fin_logic::call(name, args)),
     }
 }
 

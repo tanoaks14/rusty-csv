@@ -151,7 +151,7 @@ fn lex_ident(chars: &mut Peekable<Chars<'_>>) -> Token {
         chars.next();
     }
     while let Some(&c) = chars.peek() {
-        if c.is_ascii_alphabetic() {
+        if c.is_ascii_alphabetic() || (c == '.' && !text.is_empty() && !has_col_lock) {
             text.push(c);
             chars.next();
         } else {

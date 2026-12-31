@@ -8,11 +8,15 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave | Implemented | Target | Coverage |
 |------|-------------|--------|----------|
 | **Wave 1 (core)** | 36 | 36 | **100%** |
-| **Wave 2 + extras** | 58 | — | — |
-| **Total implemented** | **94** | ~480 Excel total | **~19.6%** |
+| **Wave 2 + Wave 3 (incl. dotted aliases)** | 133 | — | — |
+| **Total implemented** | **169** | ~480 Excel total | **~35.2%** |
 
-> Wave 1 is complete (100%), plus 47 Wave-2/financial/math/trig functions and
-> operators `^`, `&`, `%`, `$A$1`, `""`, and cross-sheet `Sheet2!A1`.
+> Wave 1 is complete (100%), plus Wave 2 and Wave 3 math, trig, hyperbolic,
+> combinatorics, bitwise, stats, text, date/time, financial (`IRR`, `NPER`,
+> `RATE`, `DDB`, `SYD`, `EFFECT`, `NOMINAL`), choice, and info functions,
+> dotted modern Excel names (`STDEV.P`, `STDEV.S`, `VAR.P`, `VAR.S`, `MODE.SNGL`,
+> `QUARTILE.INC`, `CEILING.MATH`), operators `^`, `&`, `%`, `$A$1`, `""`, and
+> cross-sheet `Sheet2!A1`.
 
 ## Wave 1 Status
 
@@ -69,6 +73,10 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Financial | `PV`, `FV`, `PMT`, `NPV`, `SLN` | `formula::wave2_math_fin` |
 | Math & Rounding | `ROUNDUP`, `ROUNDDOWN`, `TRUNC`, `SIGN`, `POWER`, `EXP`, `LN`, `LOG10`, `GCD`, `LCM`, `FACT`, `SUMSQ` | `formula::wave2_math_fin` |
 | Trig | `SIN`, `COS`, `TAN` | `formula::wave2_math_fin` |
+| Wave 3 Math/Trig/Bitwise | `PI`, `RADIANS`, `DEGREES`, `ASIN`, `ACOS`, `ATAN`, `ATAN2`, `SINH`, `COSH`, `TANH`, `LOG`, `CEILING`, `CEILING.MATH`, `MROUND`, `EVEN`, `ODD`, `QUOTIENT`, `COMBIN`, `PERMUT`, `BITAND`, `BITOR`, `BITXOR`, `BASE` | `formula::wave3_math` |
+| Wave 3 Stats | `PRODUCT`, `GEOMEAN`, `HARMEAN`, `AVEDEV`, `DEVSQ`, `STDEVP`, `STDEV.P`, `STDEV.S`, `VARP`, `VAR.P`, `VAR.S`, `SKEW`, `KURT`, `MODE`, `MODE.SNGL`, `QUARTILE`, `QUARTILE.INC`, `COUNTBLANK`, `AVERAGEA`, `MAXA`, `MINA`, `SUMPRODUCT` | `formula::wave3_stats` |
+| Wave 3 Text/Date | `EXACT`, `REPLACE`, `CHAR`, `UNICHAR`, `CODE`, `UNICODE`, `T`, `N`, `DOLLAR`, `FIXED`, `NUMBERVALUE`, `HOUR`, `MINUTE`, `SECOND`, `TIME`, `NETWORKDAYS`, `DATEDIF`, `ISOWEEKNUM` | `formula::wave3_text_date` |
+| Wave 3 Financial/Logic/Info | `IRR`, `NPER`, `RATE`, `EFFECT`, `NOMINAL`, `DDB`, `SYD`, `CHOOSE`, `TYPE`, `ISEVEN`, `ISODD`, `ISLOGICAL` | `formula::wave3_fin_logic` |
 
 ## Upcoming Waves
 
