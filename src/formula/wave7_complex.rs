@@ -165,7 +165,13 @@ fn parse_complex(val: &Value) -> Option<(f64, f64, String)> {
 }
 
 fn fmt_num(n: f64) -> String {
-    let clean = if n.abs() < 1e-12 { 0.0 } else { n };
+    let clean = if n.abs() < 1e-12 {
+        0.0
+    } else if (n - n.round()).abs() < 1e-12 {
+        n.round()
+    } else {
+        n
+    };
     if clean.fract() == 0.0 && clean.abs() < 1e15 {
         format!("{clean:.0}")
     } else {
