@@ -109,10 +109,11 @@ pub fn fit_logistic(
         ));
     }
     let mut weights = vec![0.0; feats];
+    let mut grad_w = vec![0.0; feats];
     let mut bias = 0.0;
     let inv_n = 1.0 / usize_f64(rows);
     for _ in 0..epochs {
-        let mut grad_w = vec![0.0; feats];
+        grad_w.fill(0.0);
         let mut grad_b = 0.0;
         for row_i in 0..rows {
             let row = &x[row_i * feats..(row_i + 1) * feats];
