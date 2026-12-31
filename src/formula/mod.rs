@@ -11,6 +11,7 @@ mod cond_agg;
 pub mod dag;
 mod dynamic;
 mod evaluator;
+mod fn_names;
 mod function;
 mod lambda;
 mod lexer;

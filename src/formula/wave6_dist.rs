@@ -40,9 +40,8 @@ fn to_u64(n: f64) -> Option<u64> {
 fn u64_f64(n: u64) -> f64 {
     // ALLOW: discrete counts are bounded to <= 1e6, exact in f64.
     #[allow(clippy::cast_precision_loss)]
-    {
-        n as f64
-    }
+    let out = n as f64;
+    out
 }
 
 fn ln_comb(n: u64, k: u64) -> f64 {
@@ -95,13 +94,12 @@ fn eval_binom_range(args: &[Value]) -> Value {
     let (Some(n), Some(lo)) = (to_u64(*nv), to_u64(*sv)) else {
         return Value::Error(FormulaError::ValueError);
     };
-    let hi = match args.get(3) {
-        Some(Value::Number(hv)) => match to_u64(*hv) {
-            Some(v) => v,
-            None => return Value::Error(FormulaError::ValueError),
-        },
-        None => lo,
-        _ => return Value::Error(FormulaError::ValueError),
+    let Some(hi) = (match args.get(3) {
+        Some(Value::Number(hv)) => to_u64(*hv),
+        None => Some(lo),
+        _ => None,
+    }) else {
+        return Value::Error(FormulaError::ValueError);
     };
     if lo > hi || hi > n || !(0.0..=1.0).contains(p) {
         return Value::Error(FormulaError::ValueError);
@@ -277,20 +275,24 @@ fn eval_gamma(args: &[Value]) -> Value {
     }
     if *x < 0.0 {
         let sin_px = (std::f64::consts::PI * x).sin();
-        if sin_px == 0.0 {
-            return Value::Error(FormulaError::ValueError);
-        }
-        return Value::Number(std::f64::consts::PI / (sin_px * ln_gamma(1.0 - x).exp()));
+        return if sin_px == 0.0 {
+            Value::Error(FormulaError::ValueError)
+        } else {
+            Value::Number(std::f64::consts::PI / (sin_px * ln_gamma(1.0 - x).exp()))
+        };
+    }
+    if (1.0..=171.0).contains(x) && x.fract() == 0.0 {
+        // ALLOW: positive integer bounded to [1, 171].
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let n = x.trunc() as u32;
+        return Value::Number((2..n).fold(1.0, |acc, i| acc * f64::from(i)));
     }
     Value::Number(ln_gamma(*x).exp())
 }
 
 fn eval_gammaln(args: &[Value]) -> Value {
-    let [Value::Number(x)] = args else {
-        return Value::Error(FormulaError::ValueError);
-    };
-    if *x <= 0.0 {
-        return Value::Error(FormulaError::ValueError);
+    match args {
+        [Value::Number(x)] if *x > 0.0 => Value::Number(ln_gamma(*x)),
+        _ => Value::Error(FormulaError::ValueError),
     }
-    Value::Number(ln_gamma(*x))
 }
