@@ -1,4 +1,4 @@
-//! Exhaustive integration matrix covering all 405 built-in Excel functions,
+//! Exhaustive integration matrix covering all 485 built-in Excel functions,
 //! nested combinations, error propagation, dynamic arrays, structured refs, and cross-sheet refs.
 
 use rusty_csv::domain::formula::{FormulaError, Value};
@@ -450,6 +450,87 @@ const SAMPLES: &[(&str, &str)] = &[
     ("WRAPCOLS", "=SUM(WRAPCOLS(B1:B3,2,0))"),
     ("WRAPROWS", "=SUM(WRAPROWS(B1:B3,2,0))"),
     ("YIELDDISC", "=YIELDDISC(100,200,98,100)"),
+    // Wave 10 parity additions (+80 functions: compat aliases, Bessel, complex recip, matrix, reg, bonds, DB, byte-text, info).
+    ("ACCRINT", "=ACCRINT(0,90,180,0.08,1000,2,0)"),
+    ("AMORDEGRC", "=AMORDEGRC(2400,100,200,300,1,0.15,1)"),
+    ("AMORLINC", "=AMORLINC(2400,100,200,300,1,0.15,1)"),
+    ("AREAS", "=AREAS(B1:B4)"),
+    ("BESSELI", "=BESSELI(1.5,1)"),
+    ("BESSELJ", "=BESSELJ(1.5,1)"),
+    ("BESSELK", "=BESSELK(1.5,1)"),
+    ("BESSELY", "=BESSELY(1.5,1)"),
+    ("BETADIST", "=BETADIST(0.5,2,3)"),
+    ("BETAINV", "=BETAINV(0.5,2,2)"),
+    ("BINOMDIST", "=BINOMDIST(2,5,0.5,TRUE)"),
+    ("CELL", "=CELL(\"row\",B2)"),
+    ("CHIDIST", "=CHIDIST(3.84,1)"),
+    ("CHIINV", "=CHIINV(0.05,1)"),
+    ("CHITEST", "=CHITEST(B1:B4,C1:C4)"),
+    ("CONFIDENCE", "=CONFIDENCE(0.05,10,16)"),
+    ("COUPDAYBS", "=COUPDAYBS(100,465,2)"),
+    ("COUPDAYSNC", "=COUPDAYSNC(100,465,2)"),
+    ("COUPNCD", "=COUPNCD(100,465,2)"),
+    ("COUPPCD", "=COUPPCD(100,465,2)"),
+    ("DSTDEV", "=DSTDEV(A1:C4,2,A1:A2)"),
+    ("DSTDEVP", "=DSTDEVP(A1:C4,2,A1:A2)"),
+    ("DURATION", "=DURATION(0,1800,0.08,0.08,2,0)"),
+    ("DVAR", "=DVAR(A1:C4,2,A1:A2)"),
+    ("DVARP", "=DVARP(A1:C4,2,A1:A2)"),
+    ("ENCODEURL", "=ENCODEURL(\"a b/c\")"),
+    ("EXPONDIST", "=EXPONDIST(1,1,TRUE)"),
+    ("FDIST", "=FDIST(2,3,4)"),
+    ("FINDB", "=FINDB(\"b\",\"abc\")"),
+    ("FINV", "=FINV(0.05,3,4)"),
+    ("FTEST", "=FTEST(B1:B4,C1:C4)"),
+    ("GAMMADIST", "=GAMMADIST(2,2,1,TRUE)"),
+    ("GAMMAINV", "=GAMMAINV(0.5,2,1)"),
+    ("GROUPBY", "=INDEX(GROUPBY(A1:A4,B1:B4,\"SUM\"),2)"),
+    ("GROWTH", "=GROWTH(C1:C4,B1:B4,25)"),
+    ("HYPERLINK", "=HYPERLINK(\"https://example.com\",\"go\")"),
+    ("HYPGEOMDIST", "=HYPGEOMDIST(1,4,8,20)"),
+    ("IMCOT", "=IMCOT(\"1+i\")"),
+    ("IMCSC", "=IMCSC(\"1+i\")"),
+    ("IMCSCH", "=IMCSCH(\"1+i\")"),
+    ("IMSEC", "=IMSEC(\"0\")"),
+    ("IMSECH", "=IMSECH(\"0\")"),
+    ("INFO", "=INFO(\"system\")"),
+    ("ISFORMULA", "=ISFORMULA(B1)"),
+    ("ISOMITTED", "=ISOMITTED()"),
+    ("ISREF", "=ISREF(B1)"),
+    ("LEFTB", "=LEFTB(\"hello\",2)"),
+    ("LENB", "=LENB(\"hello\")"),
+    ("LINEST", "=INDEX(LINEST(C1:C4,B1:B4),1)"),
+    ("LOGEST", "=INDEX(LOGEST(C1:C4,B1:B4),1)"),
+    ("LOGINV", "=LOGINV(0.5,0,1)"),
+    ("LOGNORMDIST", "=LOGNORMDIST(1,0,1)"),
+    ("MDETERM", "=MDETERM(B1:C2)"),
+    ("MDURATION", "=MDURATION(0,1800,0.08,0.08,2,0)"),
+    ("MIDB", "=MIDB(\"hello\",2,2)"),
+    ("MINVERSE", "=INDEX(MINVERSE(B3:C4),1)"),
+    ("MMULT", "=INDEX(MMULT(B1:C2,MUNIT(2)),1)"),
+    ("MUNIT", "=SUM(MUNIT(3))"),
+    ("NEGBINOMDIST", "=NEGBINOMDIST(2,3,0.5)"),
+    ("NORMDIST", "=NORMDIST(0,0,1,TRUE)"),
+    ("NORMINV", "=NORMINV(0.5,0,1)"),
+    ("NORMSDIST", "=NORMSDIST(0)"),
+    ("NORMSINV", "=NORMSINV(0.5)"),
+    ("PERCENTOF", "=PERCENTOF(B1:B2,B1:B4)"),
+    ("POISSON", "=POISSON(2,3,TRUE)"),
+    ("PRICE", "=PRICE(0,1800,0.08,0.08,100,2,0)"),
+    ("RANDARRAY", "=SUM(RANDARRAY(2,2,1,1,TRUE))"),
+    ("REPLACEB", "=REPLACEB(\"hello\",2,2,\"XX\")"),
+    ("RIGHTB", "=RIGHTB(\"hello\",2)"),
+    ("SEARCHB", "=SEARCHB(\"B\",\"abc\")"),
+    ("SHEET", "=SHEET()"),
+    ("SHEETS", "=SHEETS()"),
+    ("TDIST", "=TDIST(1.5,10,2)"),
+    ("TINV", "=TINV(0.05,10)"),
+    ("TRIMRANGE", "=SUM(TRIMRANGE(B1:B4))"),
+    ("TTEST", "=TTEST(B1:B4,C1:C4,2,2)"),
+    ("VDB", "=VDB(1000,100,5,0,1)"),
+    ("WEIBULL", "=WEIBULL(2,2,2,TRUE)"),
+    ("YIELD", "=YIELD(0,1800,0.08,100,100,2,0)"),
+    ("ZTEST", "=ZTEST(B1:B4,20)"),
 ];
 
 #[test]
@@ -801,6 +882,118 @@ fn wave9_stat_and_365() -> AppResult<()> {
     assert_eq!(
         eval_sheet_formula(&sheet, "=SUM(MAKEARRAY(2,2,LAMBDA(r,c,r+c)))")?,
         Value::Number(12.0)
+    );
+    Ok(())
+}
+
+#[test]
+fn wave10_catalog_sorted_and_complete() {
+    assert_eq!(FUNCTION_NAMES.len(), 485);
+    assert!(FUNCTION_NAMES.windows(2).all(|w| w[0] < w[1]));
+}
+
+#[test]
+fn wave10_compat_and_eng() -> AppResult<()> {
+    assert_eq!(evaluate("ROUND(NORMSDIST(0),4)")?, Value::Number(0.5));
+    assert_eq!(
+        evaluate("ROUND(NORMDIST(0,0,1,TRUE),4)")?,
+        Value::Number(0.5)
+    );
+    assert_eq!(evaluate("ROUND(BETADIST(0.5,2,2),4)")?, Value::Number(0.5));
+    assert_eq!(evaluate("ROUND(TDIST(0,10,2),4)")?, Value::Number(1.0));
+    assert_eq!(evaluate("ROUND(BESSELJ(0,0),6)")?, Value::Number(1.0));
+    assert_eq!(evaluate("ROUND(BESSELI(0,0),6)")?, Value::Number(1.0));
+    assert_eq!(evaluate("ROUND(BESSELJ(1,0),4)")?, Value::Number(0.7652));
+    assert_eq!(evaluate("ROUND(BESSELY(1,0),4)")?, Value::Number(0.0883));
+    assert_eq!(evaluate("ROUND(BESSELK(1,0),4)")?, Value::Number(0.421));
+    assert_eq!(evaluate("IMSEC(\"0\")")?, Value::Text("1".to_owned()));
+    assert_eq!(evaluate("IMSECH(\"0\")")?, Value::Text("1".to_owned()));
+    Ok(())
+}
+
+#[test]
+fn wave10_matrix_and_reg() -> AppResult<()> {
+    let sheet = sample_sheet()?;
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=SUM(MUNIT(4))")?,
+        Value::Number(4.0)
+    );
+    // B1:C2 = [[10,5],[20,10]] -> det = 0; B3:C4 = [[30,15],[20,20]] -> det = 300
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=MDETERM(B1:C2)")?,
+        Value::Number(0.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=ROUND(MDETERM(B3:C4),4)")?,
+        Value::Number(300.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=ROUND(INDEX(MINVERSE(B3:C4),1),4)")?,
+        Value::Number(0.0667)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=ROUND(INDEX(MMULT(B3:C4,MUNIT(2)),1),4)")?,
+        Value::Number(30.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=ROUND(PERCENTOF(B1:B2,B1:B4),4)")?,
+        Value::Number(0.375)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=ROUND(INDEX(LINEST(C1:C4,C1:C4),1),4)")?,
+        Value::Number(1.0)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=INDEX(GROUPBY(A1:A4,B1:B4,\"SUM\"),2)")?,
+        Value::Number(40.0)
+    );
+    Ok(())
+}
+
+#[test]
+fn wave10_fin_db_and_text_info() -> AppResult<()> {
+    let mut sheet = sample_sheet()?;
+    sheet.set_input("D1", "=B1*2")?;
+    assert_eq!(
+        evaluate("ROUND(PRICE(0,1800,0.08,0.08,100,2,0),2)")?,
+        Value::Number(100.0)
+    );
+    assert_eq!(
+        evaluate("ROUND(YIELD(0,1800,0.08,100,100,2,0),4)")?,
+        Value::Number(0.08)
+    );
+    assert_eq!(
+        evaluate("ROUND(VDB(1000,100,5,0,1),2)")?,
+        Value::Number(400.0)
+    );
+    assert_eq!(
+        evaluate("ROUND(DURATION(0,1800,0.08,0.08,2,0)-MDURATION(0,1800,0.08,0.08,2,0)*(1.04),6)")?,
+        Value::Number(0.0)
+    );
+    assert_eq!(evaluate("LENB(\"é\")")?, Value::Number(2.0));
+    assert_eq!(
+        evaluate("ENCODEURL(\"a b\")")?,
+        Value::Text("a%20b".to_owned())
+    );
+    assert_eq!(
+        evaluate("HYPERLINK(\"https://x\",\"lbl\")")?,
+        Value::Text("lbl".to_owned())
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=ISFORMULA(D1)")?,
+        Value::Bool(true)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=ISFORMULA(B1)")?,
+        Value::Bool(false)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=ISREF(B1:C2)")?,
+        Value::Bool(true)
+    );
+    assert_eq!(
+        eval_sheet_formula(&sheet, "=CELL(\"col\",C2)")?,
+        Value::Number(3.0)
     );
     Ok(())
 }

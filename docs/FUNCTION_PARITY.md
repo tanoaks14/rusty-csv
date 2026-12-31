@@ -8,8 +8,8 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave | Implemented | Target | Coverage |
 |------|-------------|--------|----------|
 | **Wave 1 (core)** | 36 | 36 | **100%** |
-| **Wave 2–9 (incl. LAMBDA/365/DB/bond/dists/complex/eng)** | 369 | — | — |
-| **Total implemented** | **405** | ~480 Excel total | **~84.4%** |
+| **Wave 2–10 (incl. LAMBDA/365/DB/bond/matrix/Bessel/compat/dists/complex/eng)** | 449 | — | — |
+| **Total implemented** | **485** | ~480 Excel total | **~100%** |
 
 > Wave 1 is complete (100%), plus Wave 2 and Wave 3 math, trig, hyperbolic,
 > combinatorics, bitwise, stats, text, date/time, financial (`IRR`, `NPER`,
@@ -97,6 +97,11 @@ Tracks implemented Excel worksheet functions by wave and category against
 | Wave 9 Math, Bitwise & Complex | `TRUE`, `FALSE`, `CONCATENATE`, `BITLSHIFT`, `BITRSHIFT`, `FLOOR.MATH`, `FLOOR.PRECISE`, `CEILING.PRECISE`, `ISO.CEILING`, `COMBINA`, `PERMUTATIONA`, `IMCOS`, `IMSIN`, `IMTAN`, `IMCOSH`, `IMSINH`, `IMLOG10`, `IMLOG2` | `formula::wave9_math` |
 | Wave 9 Inverse Dists & Tests | `GAMMALN.PRECISE`, `BETA.INV`, `F.INV`, `F.INV.RT`, `BINOM.INV`, `CRITBINOM`, `CONFIDENCE.T`, `PEARSON`, `COVAR`, `CHISQ.TEST`, `F.TEST`, `PROB`, `FREQUENCY`, `TREND` | `formula::wave9_stat_inv` / `wave9_stat` |
 | Wave 9 Excel 365, Disc & Rand | `BYCOL`, `MAKEARRAY`, `LOOKUP`, `SORTBY`, `EXPAND`, `WRAPROWS`, `WRAPCOLS`, `PRICEDISC`, `YIELDDISC`, `COUPNUM`, `COUPDAYS`, `RAND`, `RANDBETWEEN` | `formula::wave9_365` / `lambda` |
+| Wave 10 Legacy Compat Aliases | `BETADIST`, `BETAINV`, `BINOMDIST`, `CHIDIST`, `CHIINV`, `CHITEST`, `CONFIDENCE`, `EXPONDIST`, `FDIST`, `FINV`, `FTEST`, `GAMMADIST`, `GAMMAINV`, `HYPGEOMDIST`, `LOGINV`, `LOGNORMDIST`, `NEGBINOMDIST`, `NORMDIST`, `NORMINV`, `NORMSDIST`, `NORMSINV`, `POISSON`, `TDIST`, `TINV`, `TTEST`, `WEIBULL`, `ZTEST` | `formula::wave10_compat` |
+| Wave 10 Complex Recip & Bessel | `IMCSC`, `IMCSCH`, `IMSEC`, `IMSECH`, `IMCOT`, `BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY` | `formula::wave10_eng` |
+| Wave 10 Matrix, Arrays & Reg | `MUNIT`, `MDETERM`, `MINVERSE`, `MMULT`, `RANDARRAY`, `TRIMRANGE`, `PERCENTOF`, `LINEST`, `LOGEST`, `GROWTH`, `GROUPBY` | `formula::wave10_matrix` / `wave10_reg` |
+| Wave 10 Bonds & Depr | `ACCRINT`, `AMORDEGRC`, `AMORLINC`, `COUPDAYBS`, `COUPDAYSNC`, `COUPNCD`, `COUPPCD`, `DURATION`, `MDURATION`, `PRICE`, `VDB`, `YIELD` | `formula::wave10_fin` |
+| Wave 10 DB Stats, Byte-Text & Info | `DVAR`, `DVARP`, `DSTDEV`, `DSTDEVP`, `LENB`, `LEFTB`, `RIGHTB`, `MIDB`, `FINDB`, `SEARCHB`, `REPLACEB`, `ENCODEURL`, `HYPERLINK`, `AREAS`, `ISREF`, `ISFORMULA`, `ISOMITTED`, `SHEET`, `SHEETS`, `CELL`, `INFO` | `formula::wave8_db` / `wave10_db_text` |
 
 ## Upcoming Waves
 

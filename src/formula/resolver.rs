@@ -20,6 +20,11 @@ pub trait Resolver {
     fn now_serial(&self) -> Option<f64> {
         None
     }
+
+    /// Returns `true` when `reference` points to a formula cell (`=...`).
+    fn is_formula(&self, _reference: &CellRef) -> bool {
+        false
+    }
 }
 
 /// A resolver that resolves no references (every cell is `#REF!`).

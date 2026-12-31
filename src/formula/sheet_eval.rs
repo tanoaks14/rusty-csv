@@ -87,6 +87,20 @@ impl Resolver for SheetResolver<'_> {
     fn now_serial(&self) -> Option<f64> {
         self.now_serial
     }
+
+    fn is_formula(&self, reference: &CellRef) -> bool {
+        let Some(col) = col_to_index(&reference.column) else {
+            return false;
+        };
+        let Some(row) = reference
+            .row
+            .checked_sub(1)
+            .and_then(|r| usize::try_from(r).ok())
+        else {
+            return false;
+        };
+        matches!(self.sheet.get(col, row), Some(CellEntry::Formula(_)))
+    }
 }
 
 /// Evaluate a standalone formula expression against a live [`Sheet`].
