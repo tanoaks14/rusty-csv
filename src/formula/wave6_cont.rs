@@ -244,7 +244,7 @@ pub(crate) fn gammainc_p(a: f64, x: f64) -> f64 {
 }
 
 /// Regularized incomplete beta `I_x(a, b)` via symmetry + Lentz continued fraction.
-fn betai(x: f64, a: f64, b: f64) -> f64 {
+pub(crate) fn betai(x: f64, a: f64, b: f64) -> f64 {
     if x <= 0.0 {
         return 0.0;
     }

@@ -50,7 +50,7 @@ fn ln_comb(n: u64, k: u64) -> f64 {
     ln_gamma(nf + 1.0) - ln_gamma(kf + 1.0) - ln_gamma(nf - kf + 1.0)
 }
 
-fn binom_pmf(k: u64, n: u64, p: f64) -> f64 {
+pub(crate) fn binom_pmf(k: u64, n: u64, p: f64) -> f64 {
     if p == 0.0 {
         return if k == 0 { 1.0 } else { 0.0 };
     }
