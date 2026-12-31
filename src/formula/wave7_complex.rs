@@ -124,7 +124,7 @@ fn eval_impower(args: &[Value]) -> Value {
     Value::Text(fmt_complex(mag * ang.cos(), mag * ang.sin(), &sfx))
 }
 
-fn parse_complex(val: &Value) -> Option<(f64, f64, String)> {
+pub(crate) fn parse_complex(val: &Value) -> Option<(f64, f64, String)> {
     if let Value::Number(n) = val {
         return if n.is_finite() {
             Some((*n, 0.0, "i".to_owned()))
@@ -179,7 +179,7 @@ fn fmt_num(n: f64) -> String {
     }
 }
 
-fn fmt_complex(re: f64, im: f64, sfx: &str) -> String {
+pub(crate) fn fmt_complex(re: f64, im: f64, sfx: &str) -> String {
     let r = if re.abs() < 1e-12 { 0.0 } else { re };
     let i = if im.abs() < 1e-12 { 0.0 } else { im };
     if i == 0.0 {
