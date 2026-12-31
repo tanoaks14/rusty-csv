@@ -109,7 +109,7 @@ fn norm_pdf(zscore: f64) -> f64 {
 }
 
 /// Abramowitz & Stegun 7.1.26 erf approximation (max error < 1.5e-7).
-fn norm_cdf(zscore: f64) -> f64 {
+pub(crate) fn norm_cdf(zscore: f64) -> f64 {
     let xval = zscore / std::f64::consts::SQRT_2;
     let sign = if xval < 0.0 { -1.0 } else { 1.0 };
     let ax = xval.abs();
@@ -122,7 +122,7 @@ fn norm_cdf(zscore: f64) -> f64 {
 }
 
 /// Abramowitz & Stegun 26.2.23 inverse normal CDF approximation (error < 4.5e-4).
-fn norm_inv(prob: f64) -> f64 {
+pub(crate) fn norm_inv(prob: f64) -> f64 {
     let tail = if prob > 0.5 { 1.0 - prob } else { prob };
     let t = (-2.0 * tail.ln()).sqrt();
     let num = ((0.010_328 * t + 0.802_853) * t) + 2.515_517;
