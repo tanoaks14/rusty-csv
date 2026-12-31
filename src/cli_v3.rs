@@ -26,20 +26,31 @@ pub(crate) fn run_v3(cmd: &str, args: &[String]) -> AppResult<String> {
 }
 
 fn run_xlsxchart(args: &[String]) -> AppResult<String> {
+    use crate::storage::xlsx_chart::{XlsxChartKind, XlsxChartSpec, write_sheet_xlsx_chart};
     let sheet = crate::ops::load_sheet(Path::new(req(args, 0, "file")?))?;
     let cat_col = req(args, 1, "cat_col")?;
     let val_col = req(args, 2, "val_col")?;
     let out_path = Path::new(req(args, 3, "out.xlsx")?);
+    let kind = match args.get(4).map(String::as_str) {
+        Some("--kind") => XlsxChartKind::parse(req(args, 5, "col|bar|line|pie")?)?,
+        Some(raw) => XlsxChartKind::parse(raw)?,
+        None => XlsxChartKind::Col,
+    };
     let sheet_name = out_path
         .file_stem()
         .and_then(|s| s.to_str())
         .filter(|s| !s.is_empty())
         .unwrap_or("Sheet1");
-    crate::storage::xlsx_chart::write_sheet_xlsx_with_chart(
-        out_path, &sheet, sheet_name, cat_col, val_col,
-    )?;
+    let spec = XlsxChartSpec {
+        sheet_name,
+        cat_col,
+        val_col,
+        kind,
+    };
+    write_sheet_xlsx_chart(out_path, &sheet, &spec)?;
     Ok(format!(
-        "Wrote XLSX with embedded column chart ({val_col} by {cat_col}) to {}\n",
+        "Wrote XLSX with embedded {} chart ({val_col} by {cat_col}) to {}\n",
+        kind.label(),
         out_path.display()
     ))
 }

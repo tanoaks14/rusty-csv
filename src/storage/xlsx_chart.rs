@@ -1,8 +1,9 @@
 //! Native OOXML `DrawingML` chart embedding for `.xlsx` exports.
 //!
-//! Produces a clustered column chart (`xl/charts/chart1.xml`) anchored beside
-//! the data table (`xl/drawings/drawing1.xml`) with valid relationships so
-//! Microsoft Excel, `LibreOffice` Calc, and Google Sheets render live charts.
+//! Produces clustered column, horizontal bar, line, or pie charts
+//! (`xl/charts/chart1.xml`) anchored beside the data table
+//! (`xl/drawings/drawing1.xml`) with valid relationships so Microsoft Excel,
+//! `LibreOffice` Calc, and Google Sheets render live charts.
 
 use std::fmt::Write as _;
 use std::fs::File;
@@ -17,44 +18,78 @@ use crate::storage::xlsx::{
     build_stored_zip, root_rels_xml, workbook_rels_xml, workbook_xml, worksheet_xml, xml_escape,
 };
 
-/// Export a single [`Sheet`] as an `.xlsx` file with an embedded column chart
-/// plotting `val_col` (numeric) against `cat_col` (category labels).
-pub fn write_sheet_xlsx_with_chart(
+/// Supported embedded OOXML `.xlsx` chart types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum XlsxChartKind {
+    Col,
+    Bar,
+    Line,
+    Pie,
+}
+
+impl XlsxChartKind {
+    /// Parse a chart kind (`col`/`column`, `bar`, `line`, `pie`), case-insensitive.
+    pub fn parse(s: &str) -> AppResult<Self> {
+        match s.to_ascii_lowercase().as_str() {
+            "col" | "column" => Ok(Self::Col),
+            "bar" => Ok(Self::Bar),
+            "line" => Ok(Self::Line),
+            "pie" => Ok(Self::Pie),
+            other => Err(AppError::InvalidInput(format!(
+                "unknown xlsx chart kind '{other}' (use col, bar, line, pie)"
+            ))),
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Col => "col",
+            Self::Bar => "bar",
+            Self::Line => "line",
+            Self::Pie => "pie",
+        }
+    }
+}
+
+/// Parameters describing an embedded `.xlsx` chart.
+#[derive(Debug, Clone, Copy)]
+pub struct XlsxChartSpec<'a> {
+    pub sheet_name: &'a str,
+    pub cat_col: &'a str,
+    pub val_col: &'a str,
+    pub kind: XlsxChartKind,
+}
+
+/// Export a single [`Sheet`] as an `.xlsx` file with an embedded chart described by `spec`.
+pub fn write_sheet_xlsx_chart(
     path: impl AsRef<Path>,
     sheet: &Sheet,
-    sheet_name: &str,
-    cat_col: &str,
-    val_col: &str,
+    spec: &XlsxChartSpec<'_>,
 ) -> AppResult<()> {
-    let bytes = build_sheet_xlsx_with_chart_bytes(sheet, sheet_name, cat_col, val_col)?;
+    let bytes = build_sheet_xlsx_chart_bytes(sheet, spec)?;
     let mut w = BufWriter::new(File::create(path)?);
     w.write_all(&bytes)?;
     w.flush()?;
     Ok(())
 }
 
-/// Build an `.xlsx` ZIP archive containing `sheet` plus an embedded OOXML column chart.
-pub fn build_sheet_xlsx_with_chart_bytes(
-    sheet: &Sheet,
-    sheet_name: &str,
-    cat_col: &str,
-    val_col: &str,
-) -> AppResult<Vec<u8>> {
+/// Build an `.xlsx` ZIP archive containing `sheet` plus an embedded OOXML chart.
+pub fn build_sheet_xlsx_chart_bytes(sheet: &Sheet, spec: &XlsxChartSpec<'_>) -> AppResult<Vec<u8>> {
     if sheet.nrows() == 0 {
         return Err(AppError::InvalidInput(
             "cannot embed chart in an empty sheet".to_owned(),
         ));
     }
-    let cat_idx = sheet.find_column(cat_col)?;
-    let val_idx = sheet.find_column(val_col)?;
-    let wb = Workbook::new(sheet_name.to_owned(), sheet.clone());
+    let cat_idx = sheet.find_column(spec.cat_col)?;
+    let val_idx = sheet.find_column(spec.val_col)?;
+    let wb = Workbook::new(spec.sheet_name.to_owned(), sheet.clone());
     let title = format!(
         "{} by {}",
         sheet.headers()[val_idx],
         sheet.headers()[cat_idx]
     );
-    let chart_xml = build_bar_chart_xml(
-        sheet_name,
+    let chart_xml = build_chart_xml(
+        spec,
         &title,
         &index_to_col(cat_idx),
         &index_to_col(val_idx),
@@ -87,6 +122,39 @@ pub fn build_sheet_xlsx_with_chart_bytes(
         ("xl/charts/chart1.xml".to_owned(), chart_xml),
     ];
     build_stored_zip(&files)
+}
+
+/// Export a single [`Sheet`] as an `.xlsx` file with an embedded column chart.
+pub fn write_sheet_xlsx_with_chart(
+    path: impl AsRef<Path>,
+    sheet: &Sheet,
+    sheet_name: &str,
+    cat_col: &str,
+    val_col: &str,
+) -> AppResult<()> {
+    let spec = XlsxChartSpec {
+        sheet_name,
+        cat_col,
+        val_col,
+        kind: XlsxChartKind::Col,
+    };
+    write_sheet_xlsx_chart(path, sheet, &spec)
+}
+
+/// Build an `.xlsx` ZIP archive containing `sheet` plus an embedded OOXML column chart.
+pub fn build_sheet_xlsx_with_chart_bytes(
+    sheet: &Sheet,
+    sheet_name: &str,
+    cat_col: &str,
+    val_col: &str,
+) -> AppResult<Vec<u8>> {
+    let spec = XlsxChartSpec {
+        sheet_name,
+        cat_col,
+        val_col,
+        kind: XlsxChartKind::Col,
+    };
+    build_sheet_xlsx_chart_bytes(sheet, &spec)
 }
 
 fn chart_content_types_xml() -> Vec<u8> {
@@ -154,14 +222,34 @@ xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" 
     .into_bytes()
 }
 
-fn build_bar_chart_xml(
-    sheet_name: &str,
+fn build_chart_xml(
+    spec: &XlsxChartSpec<'_>,
     title: &str,
     cat_col: &str,
     val_col: &str,
     last_row: usize,
 ) -> Vec<u8> {
-    let sn = xml_escape(&sheet_name.replace('\'', "''"));
+    let sn = xml_escape(&spec.sheet_name.replace('\'', "''"));
+    let ser = format!(
+        "<c:ser><c:idx val=\"0\"/><c:order val=\"0\"/>\
+<c:tx><c:strRef><c:f>'{sn}'!${val_col}$1</c:f></c:strRef></c:tx>\
+<c:cat><c:strRef><c:f>'{sn}'!${cat_col}$2:${cat_col}${last_row}</c:f></c:strRef></c:cat>\
+<c:val><c:numRef><c:f>'{sn}'!${val_col}$2:${val_col}${last_row}</c:f></c:numRef></c:val></c:ser>"
+    );
+    let axes = "<c:catAx><c:axId val=\"1\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"b\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"2\"/><c:crosses val=\"autoZero\"/></c:catAx>\
+<c:valAx><c:axId val=\"2\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"l\"/><c:majorGridlines/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"1\"/><c:crosses val=\"autoZero\"/></c:valAx>";
+    let plot = match spec.kind {
+        XlsxChartKind::Col => format!(
+            "<c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>{ser}<c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>{axes}"
+        ),
+        XlsxChartKind::Bar => format!(
+            "<c:barChart><c:barDir val=\"bar\"/><c:grouping val=\"clustered\"/>{ser}<c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>{axes}"
+        ),
+        XlsxChartKind::Line => format!(
+            "<c:lineChart><c:grouping val=\"standard\"/>{ser}<c:axId val=\"1\"/><c:axId val=\"2\"/></c:lineChart>{axes}"
+        ),
+        XlsxChartKind::Pie => format!("<c:pieChart><c:varyColors val=\"1\"/>{ser}</c:pieChart>"),
+    };
     let mut s = String::new();
     let _ = write!(
         s,
@@ -170,15 +258,7 @@ fn build_bar_chart_xml(
 xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
 xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">\
 <c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>{}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val=\"0\"/></c:title>\
-<c:plotArea><c:layout/><c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>\
-<c:ser><c:idx val=\"0\"/><c:order val=\"0\"/>\
-<c:tx><c:strRef><c:f>'{sn}'!${val_col}$1</c:f></c:strRef></c:tx>\
-<c:cat><c:strRef><c:f>'{sn}'!${cat_col}$2:${cat_col}${last_row}</c:f></c:strRef></c:cat>\
-<c:val><c:numRef><c:f>'{sn}'!${val_col}$2:${val_col}${last_row}</c:f></c:numRef></c:val></c:ser>\
-<c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>\
-<c:catAx><c:axId val=\"1\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"b\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"2\"/><c:crosses val=\"autoZero\"/></c:catAx>\
-<c:valAx><c:axId val=\"2\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"l\"/><c:majorGridlines/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"1\"/><c:crosses val=\"autoZero\"/></c:valAx>\
-</c:plotArea><c:legend><c:legendPos val=\"b\"/><c:overlay val=\"0\"/></c:legend></c:chart></c:chartSpace>",
+<c:plotArea><c:layout/>{plot}</c:plotArea><c:legend><c:legendPos val=\"b\"/><c:overlay val=\"0\"/></c:legend></c:chart></c:chartSpace>",
         xml_escape(title)
     );
     s.into_bytes()
@@ -186,27 +266,53 @@ xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">
 
 #[cfg(test)]
 mod tests {
-    use super::build_sheet_xlsx_with_chart_bytes;
+    use super::{XlsxChartKind, XlsxChartSpec, build_sheet_xlsx_chart_bytes};
     use crate::domain::sheet::Sheet;
     use crate::error::AppResult;
 
     #[test]
-    fn embeds_ooxml_column_chart_and_relationships() -> AppResult<()> {
+    fn embeds_col_bar_line_and_pie_ooxml_charts() -> AppResult<()> {
         let mut s = Sheet::new(vec!["region".to_owned(), "sales".to_owned()], vec![]);
         s.set_input("A1", "North")?;
         s.set_input("B1", "100")?;
         s.set_input("A2", "South")?;
         s.set_input("B2", "150")?;
-        let bytes = build_sheet_xlsx_with_chart_bytes(&s, "Q1 Sales", "region", "sales")?;
-        let text = String::from_utf8_lossy(&bytes);
-        assert!(text.contains("xl/charts/chart1.xml"));
-        assert!(text.contains("xl/drawings/drawing1.xml"));
-        assert!(text.contains("xl/worksheets/_rels/sheet1.xml.rels"));
-        assert!(text.contains("'Q1 Sales'!$B$2:$B$3"));
-        assert!(text.contains("<drawing r:id=\"rId1\"/>"));
-        assert!(text.contains(
-            "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
-        ));
+        let col_spec = XlsxChartSpec {
+            sheet_name: "Q1 Sales",
+            cat_col: "region",
+            val_col: "sales",
+            kind: XlsxChartKind::Col,
+        };
+        let col_bytes = build_sheet_xlsx_chart_bytes(&s, &col_spec)?;
+        let col_text = String::from_utf8_lossy(&col_bytes);
+        assert!(col_text.contains("<c:barDir val=\"col\"/>"));
+        assert!(col_text.contains("xl/charts/chart1.xml"));
+        assert!(col_text.contains("'Q1 Sales'!$B$2:$B$3"));
+        assert!(col_text.contains("<drawing r:id=\"rId1\"/>"));
+        let bar_spec = XlsxChartSpec {
+            kind: XlsxChartKind::Bar,
+            ..col_spec
+        };
+        assert!(
+            String::from_utf8_lossy(&build_sheet_xlsx_chart_bytes(&s, &bar_spec)?)
+                .contains("<c:barDir val=\"bar\"/>")
+        );
+        let line_spec = XlsxChartSpec {
+            kind: XlsxChartKind::Line,
+            ..col_spec
+        };
+        assert!(
+            String::from_utf8_lossy(&build_sheet_xlsx_chart_bytes(&s, &line_spec)?)
+                .contains("<c:lineChart>")
+        );
+        let pie_spec = XlsxChartSpec {
+            kind: XlsxChartKind::Pie,
+            ..col_spec
+        };
+        let pie_bytes = build_sheet_xlsx_chart_bytes(&s, &pie_spec)?;
+        let pie_text = String::from_utf8_lossy(&pie_bytes);
+        assert!(pie_text.contains("<c:pieChart>"));
+        assert!(!pie_text.contains("<c:catAx>"));
         Ok(())
     }
 }
